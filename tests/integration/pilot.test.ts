@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { playerBounds, ticksPerSecond } from "../../src/config";
 import { EventLoop } from "../../src/events/EventLoop";
 import type {
   DeathReason,
@@ -88,8 +89,8 @@ function createClimberWorld(
     snapshot: () => ({
       x: player?.x ?? 0,
       y: player?.y ?? 0,
-      width: player?.width ?? 28,
-      height: player?.height ?? 36,
+      width: player?.width ?? playerBounds.width,
+      height: player?.height ?? playerBounds.height,
       vy: player?.vy ?? 0,
       grounded: player?.grounded ?? false,
       score,
@@ -154,7 +155,8 @@ function choosePolicy(
   if (profile === "passive") return [];
   // Recovery player deliberately stalls early (60 ticks) then climbs normally.
   if (profile === "recovery" && tick < 60) return [];
-  // Beginner reacts slowly (every 12 ticks only); average occasionally hesitates.
+  // Beginner steers every tick and drops input with p=0.25 every 12th tick (~2.1%/tick);
+  // average skips input with p=0.04 on any tick.
   if (profile === "beginner" && tick % 12 === 0 && random() < 0.25) return [];
   if (profile === "average" && random() < 0.04) return [];
 
@@ -165,7 +167,7 @@ function choosePolicy(
   const playerCenter = state.x + state.width / 2;
   const targetCenter = target.x + target.width / 2;
   const tolerance = profile === "expert" ? 4 : profile === "beginner" ? 18 : 10;
-  // Expert steers around overhead Dangerous platforms when ascending.
+  // Expert steers around overhead Dangerous platforms and patrol enemies when ascending.
   const danger =
     profile === "expert" && state.vy < 0
       ? state.platforms.find(
@@ -177,40 +179,46 @@ function choosePolicy(
             state.x < p.x + p.width + 4,
         )
       : undefined;
+  const overheadEnemy =
+    profile === "expert" && state.vy < 0
+      ? state.enemies.find(
+          (e) =>
+            e.y + e.height <= state.y + 8 &&
+            state.y - (e.y + e.height) < 76 &&
+            state.x + state.width > e.x - 10 &&
+            state.x < e.x + e.width + 10,
+        )
+      : undefined;
   const steer = danger
     ? danger.x + danger.width / 2 > playerCenter
       ? { left: true, right: false }
       : { left: false, right: true }
-    : {
-        left: playerCenter > targetCenter + tolerance,
-        right: playerCenter < targetCenter - tolerance,
-      };
-  const hazardAhead =
-    profile === "expert" &&
-    state.enemies.some(
-      (e) =>
-        Math.abs(e.y - (target.y - e.height)) < 16 &&
-        Math.abs(e.x + e.width / 2 - playerCenter) < 28 &&
-        state.vy >= 0,
-    );
+    : overheadEnemy
+      ? overheadEnemy.x + overheadEnemy.width / 2 > playerCenter
+        ? { left: true, right: false }
+        : { left: false, right: true }
+      : {
+          left: playerCenter > targetCenter + tolerance,
+          right: playerCenter < targetCenter - tolerance,
+        };
   return [
     {
       ...steer,
       jumpHeld: true,
       jumpPressed: state.grounded,
-      fastFall: hazardAhead,
+      fastFall: false,
     },
   ];
 }
 
-describe("Automated normal-play policies (M7)", () => {
-  it("replays identical deterministic results for expert across seeds 1..10", () => {
+describe("Automated normal-play policies (M7/M8)", () => {
+  it("replays identical deterministic results for expert on seed 1", () => {
     const trial: Trial = {
       mode: "normal",
       profile: "expert",
       seed: 1,
       maxTicks: 1800,
-      tickRate: 60,
+      tickRate: ticksPerSecond,
       modifications: [],
     };
     const first = play(trial, (s) => createClimberWorld(s), choosePolicy);
@@ -234,7 +242,7 @@ describe("Automated normal-play policies (M7)", () => {
             profile,
             seed,
             maxTicks: 1800,
-            tickRate: 60,
+            tickRate: ticksPerSecond,
             modifications: [],
           },
           (s) => createClimberWorld(s),
@@ -247,7 +255,7 @@ describe("Automated normal-play policies (M7)", () => {
     expect(passiveSummary.wins).toBe(0);
     expect(passiveSummary.runs).toBe(10);
     expect(expertSummary.runs).toBe(10);
-    expect(expertSummary.completion).toBeGreaterThanOrEqual(0.4);
+    expect(expertSummary.completion).toBeGreaterThanOrEqual(0.5);
 
     const passiveScores = allResults
       .filter((r) => r.profile === "passive")
