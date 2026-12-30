@@ -1,4 +1,6 @@
 import Phaser from "phaser";
+import { SoundEffects } from "../audio/SoundEffects";
+import { createSynthAudioBank } from "../audio/SynthCues";
 import { combineUnsubscribes, EventLoop } from "../events/EventLoop";
 import type { ClimberAction, Events } from "../events/types";
 import { connectClimberWorld } from "../game/ClimberWorld";
@@ -7,6 +9,7 @@ import { InputManager } from "../input/InputManager";
 import { keyboard } from "../input/KeyboardAdapter";
 import { touch } from "../input/TouchAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
+import { preferences } from "../storage/Preferences";
 import { localRanking, readLocalRanking } from "../storage/StorageAdapter";
 import {
   wireGamePreferences,
@@ -67,28 +70,43 @@ export class GameScene extends Phaser.Scene {
     this.inFrame = false;
 
     const show = screenManager(dom.panels, () => input.clear());
+    let bestScore = readLocalRanking(rankingLimit)[0] ?? 0;
+    const sfx = new SoundEffects({
+      ...createSynthAudioBank(),
+      initialMuted: preferences().read().muted,
+      getBestScore: () => bestScore,
+    });
     const setScreen = (next: Screen) => {
       this.screen = next;
       show(next);
+      sfx.setPaused(next !== "playing");
       if (!this.inFrame) loop.emitPhases({ type: "render" });
     };
     const startRun = () => {
+      sfx.playUi();
       input.clear();
       this.session?.reset();
       this.emitRestart(loop, true);
       setScreen("playing");
     };
     const togglePause = () => {
-      if (this.screen === "playing" || this.screen === "paused")
+      if (this.screen === "playing" || this.screen === "paused") {
+        sfx.playUi();
         setScreen(this.screen === "playing" ? "paused" : "playing");
+      }
     };
     const disconnect = this.connectAll(
       loop,
       input,
       dom,
+      sfx,
       setScreen,
       startRun,
       togglePause,
+      () => bestScore,
+      (next) => {
+        bestScore = next;
+      },
     );
     this.emitRestart(loop, false);
     setScreen("title");
@@ -131,19 +149,33 @@ export class GameScene extends Phaser.Scene {
     loop: EventLoop<Events>,
     input: InputManager<ClimberAction>,
     dom: GameDom,
+    sfx: SoundEffects,
     setScreen: (screen: Screen) => void,
     startRun: () => void,
     togglePause: () => void,
+    getBest: () => number,
+    setBest: (next: number) => void,
   ) {
     const onBlurPause = () => {
+      sfx.suspendForBlur();
       if (this.screen === "playing") setScreen("paused");
     };
     return combineUnsubscribes([
       connectClimberWorld(loop),
       new GameRenderer().connect(loop, this.add.graphics(), this),
+      sfx.connect(loop),
       this.wireInput(loop, input, dom, startRun, togglePause, onBlurPause),
       wireGamePreferences(loop, dom),
-      this.wireUiAndRanking(loop, dom, setScreen, startRun, togglePause),
+      this.wireUiAndRanking(
+        loop,
+        dom,
+        sfx,
+        setScreen,
+        startRun,
+        togglePause,
+        getBest,
+        setBest,
+      ),
       import.meta.env.DEV && import.meta.env.MODE === "browser-test"
         ? gameProbe(loop, this.game.canvas, () => this.screen)
         : () => undefined,
@@ -187,50 +219,56 @@ export class GameScene extends Phaser.Scene {
   private wireUiAndRanking(
     loop: EventLoop<Events>,
     dom: GameDom,
+    sfx: SoundEffects,
     setScreen: (screen: Screen) => void,
     startRun: () => void,
     togglePause: () => void,
+    getBest: () => number,
+    setBest: (next: number) => void,
   ) {
     const ranking = localRanking(rankingLimit);
-    let bestScore = readLocalRanking(rankingLimit)[0] ?? 0;
     let latestScore = 0;
     let disposed = false;
-    syncBestScore(dom, bestScore);
-
+    syncBestScore(dom, getBest());
     const submitRun = () => {
       const finalScore = latestScore;
-      const priorBest = readLocalRanking(rankingLimit)[0] ?? bestScore;
+      const priorBest = readLocalRanking(rankingLimit)[0] ?? getBest();
       const isNewBest = finalScore > priorBest;
-      bestScore = Math.max(priorBest, finalScore);
-      syncBestScore(dom, bestScore);
+      setBest(Math.max(priorBest, finalScore));
+      syncBestScore(dom, getBest());
       renderRankingList(dom, [finalScore], finalScore, isNewBest);
       void ranking
         .submit(finalScore)
         .then((top) => {
           if (disposed) return;
-          bestScore = top[0] ?? bestScore;
-          syncBestScore(dom, bestScore);
+          setBest(top[0] ?? getBest());
+          syncBestScore(dom, getBest());
           renderRankingList(dom, top, finalScore, isNewBest);
         })
         .catch(() => undefined);
       setScreen("gameover");
     };
     const goTitle = () => {
+      sfx.playUi();
       this.emitRestart(loop, false);
       setScreen("title");
+    };
+    const resume = () => {
+      sfx.playUi();
+      setScreen("playing");
     };
     return combineUnsubscribes([
       () => {
         disposed = true;
       },
-      loop.on("restart", () => syncBestScore(dom, bestScore)),
+      loop.on("restart", () => syncBestScore(dom, getBest())),
       loop.on("scoreUpdated", ({ score }) => {
         latestScore = score;
         dom.hudScore.textContent = String(score);
-        dom.hudBest.textContent = String(Math.max(bestScore, score));
+        dom.hudBest.textContent = String(Math.max(getBest(), score));
       }),
       loop.on("playerDied", submitRun),
-      ...this.bindPanelButtons(dom, startRun, togglePause, setScreen, goTitle),
+      ...this.bindPanelButtons(dom, startRun, togglePause, resume, goTitle),
     ]);
   }
 
@@ -239,13 +277,13 @@ export class GameScene extends Phaser.Scene {
     dom: GameDom,
     startRun: () => void,
     togglePause: () => void,
-    setScreen: (screen: Screen) => void,
+    resume: () => void,
     goTitle: () => void,
   ) {
     return [
       onClick(dom.playButton, startRun),
       onClick(dom.pauseButton, togglePause),
-      onClick(dom.resumeButton, () => setScreen("playing")),
+      onClick(dom.resumeButton, resume),
       onClick(dom.pausedRestartButton, startRun),
       onClick(dom.gameoverRestartButton, startRun),
       onClick(dom.pausedTitleButton, goTitle),
