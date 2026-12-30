@@ -53,7 +53,7 @@ Status: **Approved** (cue synthesis details labeled **Proposed default**). Track
 ## Acceptance checklist
 
 - [x] Map gameplay events to original cues and define activation, mute, persistence, focus, and teardown rules.
-- [ ] Implement original cues and verify M5 teardown and activation checks.
+- [x] Implement original cues and verify M5 teardown and activation checks.
 
 ## Issue-sized tasks
 

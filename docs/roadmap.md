@@ -54,12 +54,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M5 — Audio (Original synth cues & teardown)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [003](../specs/003-audio.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#13](https://github.com/wanghy7102/exp_game_1/issues/13), [003](../specs/003-audio.md), [art direction](art-direction.md)
 - **Depends on:** M3
-- **Scope:** Original synthesized cues wired through `AudioManager` on `EventLoop` facts (jump, bouncy launch, fast-fall land, stomp, personal best, game over, pause tick, optional ambient loop), first-gesture activation, mute persistence, blur suspend, per-cue cooldown, and restart teardown.
-- **Tests:** Unit tests with mocked audio port (gating, cooldown, blur, disposal); manual browser verification for autoplay and rapid restarts.
-- **Risks:** Clipping during rapid landings/stomps; leaked audio across scene restarts.
+- **Scope:** Original in-memory PCM WAV synth cues (`src/audio/SynthCues.ts`) and `SoundEffects` wrapping `AudioManager` (`EventLoop` fact mapping, `45 ms` per-cue cooldown, first-gesture unlock, `Preferences` mute sync, blur/pause suspend, and shutdown/restart teardown). Provenance recorded in [art-direction.md](art-direction.md).
+- **Tests:** `tests/unit/audio.test.ts` (WAV encoding, mapping, cooldown, mute, suspend, teardown) plus full Playwright suite verifying zero console errors.
+- **Risks:** Hardware speaker clipping mix review continues in M9 polish.
 
 ### M6 — Complete game (End-to-end integration)
 

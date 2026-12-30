@@ -64,6 +64,7 @@ export type Events = {
     type: "playerLanded";
     platformId: number;
     platformTop: number;
+    impactVy: number;
   };
   playerBounced: {
     type: "playerBounced";

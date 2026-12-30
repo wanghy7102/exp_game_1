@@ -9,12 +9,14 @@ interface CollisionOutcome {
   readonly enemyHit: boolean;
   readonly stompedEnemy?: Enemy;
   readonly landed?: Platform;
+  readonly impactVy: number;
   readonly fellOff: boolean;
 }
 
 const emptyOutcome: CollisionOutcome = {
   spikeHit: false,
   enemyHit: false,
+  impactVy: 0,
   fellOff: false,
 };
 
@@ -90,6 +92,7 @@ export class CollisionResolver {
       enemyHit,
       stompedEnemy,
       landed,
+      impactVy: player.vy,
       fellOff: effectiveBottom > this.cameraBottom,
     };
   }
@@ -203,6 +206,7 @@ export class CollisionResolver {
         type: "playerLanded",
         platformId: landed.id,
         platformTop: landed.y,
+        impactVy: this.pending.impactVy,
       });
     }
     if (fellOff) loop.emit({ type: "playerDied", reason: "fall" });

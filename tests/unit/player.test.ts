@@ -37,7 +37,12 @@ function createHarness() {
     return lastMoved;
   };
   const landAt = (platformTop: number) => {
-    loop.emit({ type: "playerLanded", platformId: 0, platformTop });
+    loop.emit({
+      type: "playerLanded",
+      platformId: 0,
+      platformTop,
+      impactVy: 0,
+    });
   };
   return { step, landAt, getJumps: () => jumps };
 }
