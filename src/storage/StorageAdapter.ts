@@ -45,6 +45,29 @@ export class StorageAdapter<T> implements StorageProvider<T> {
     }
   }
 }
+const rankingKey = "exp-game-1:scores:v1";
+const isValidScore = (n: unknown): n is number =>
+  typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** Read validated local ranking scores without mutating stored history. */
+export function readLocalRanking(
+  limit: number,
+  backend?: Backend,
+): readonly number[] {
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw new RangeError("Invalid ranking size");
+  const scores = new StorageAdapter(
+    rankingKey,
+    (v): v is number[] => Array.isArray(v) && v.every(isValidScore),
+    () => [],
+    backend,
+  );
+  return scores
+    .read()
+    .sort((a, b) => b - a)
+    .slice(0, limit);
+}
+
 /** Optional positive ranking with integer scores. Equal runs occupy separate slots. */
 export function localRanking(
   limit: number,
@@ -52,17 +75,15 @@ export function localRanking(
 ): LeaderboardProvider {
   if (!Number.isSafeInteger(limit) || limit < 1)
     throw new RangeError("Invalid ranking size");
-  const valid = (n: unknown): n is number =>
-    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
   const scores = new StorageAdapter(
-    "exp-game-1:scores:v1",
-    (v): v is number[] => Array.isArray(v) && v.every(valid),
+    rankingKey,
+    (v): v is number[] => Array.isArray(v) && v.every(isValidScore),
     () => [],
     backend,
   );
   return {
     async submit(score) {
-      if (!valid(score)) throw new RangeError("Invalid score");
+      if (!isValidScore(score)) throw new RangeError("Invalid score");
       const next = [...scores.read(), score]
         .sort((a, b) => b - a)
         .slice(0, limit);

@@ -34,11 +34,12 @@
         background: rgba(8, 14, 27, 0.72);
       }
       .overlay[hidden],
-      .hud[hidden] {
-        display: none;
+      .hud[hidden],
+      [hidden] {
+        display: none !important;
       }
       .panel {
-        width: min(320px, 90vw);
+        width: min(330px, 92vw);
         padding: 20px;
         border: 2px solid #4c719e;
         background: #101d32;
@@ -51,37 +52,110 @@
         font-size: 24px;
       }
       .panel p {
-        margin: 0 0 16px;
+        margin: 0 0 12px;
         font-size: 13px;
         color: #b7cde4;
+      }
+      .best-banner {
+        color: #ffd166;
+        font-weight: bold;
+        margin-bottom: 12px;
+      }
+      .ranking-list {
+        list-style: decimal inside;
+        margin: 0 0 14px;
+        padding: 8px 12px;
+        background: #0c1626;
+        border: 1px solid #2d4a75;
+        font-size: 13px;
+        color: #d7e6f5;
       }
       .actions {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
+      }
+      .toggle-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        margin-top: 10px;
       }
       .hud {
         position: fixed;
-        top: 12px;
-        left: 12px;
-        right: 12px;
+        inset: 0;
+        pointer-events: none;
+      }
+      .hud-top {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        pointer-events: none;
+        padding: 12px;
+        gap: 8px;
+      }
+      .score-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .hud-actions {
+        display: flex;
+        gap: 8px;
       }
       .score-badge {
-        padding: 6px 10px;
-        background: rgba(16, 29, 50, 0.85);
+        padding: 5px 10px;
+        background: rgba(16, 29, 50, 0.88);
         border: 1px solid #4c719e;
         color: #72ebd9;
         font-weight: bold;
+        font-size: 14px;
+      }
+      .score-badge.best {
+        color: #ffd166;
+        font-size: 12px;
+      }
+      .touch-controls {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 16px;
+        display: none;
+        justify-content: space-between;
+        align-items: flex-end;
+        pointer-events: none;
+      }
+      body.touch-visible .touch-controls {
+        display: flex;
+      }
+      .touch-cluster {
+        display: flex;
+        gap: 10px;
+        pointer-events: none;
+      }
+      .touch-btn {
+        min-width: 56px;
+        min-height: 56px;
+        padding: 0 14px;
+        background: rgba(16, 29, 50, 0.82);
+        color: #d7e6f5;
+        border: 2px solid #72ebd9;
+        border-radius: 8px;
+        font: bold 18px monospace;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .touch-btn:active {
+        background: rgba(114, 235, 217, 0.35);
       }
       button {
         pointer-events: auto;
         cursor: pointer;
-        padding: 10px 16px;
+        min-height: 44px;
+        padding: 8px 14px;
         font: inherit;
+        font-size: 14px;
         font-weight: bold;
         color: #081321;
         background: #72ebd9;
@@ -106,6 +180,7 @@
       <section id="screen-title" class="overlay" aria-label="Title screen">
         <div class="panel">
           <h1>exp-game-1</h1>
+          <p id="title-best" class="best-banner" hidden>Best: 0</p>
           <p>
             Move: A/D or Arrows · Jump: W/Up/Space<br />
             Fast-fall: S/Down · Pause: P/Esc
@@ -113,19 +188,102 @@
           <div class="actions">
             <button id="btn-play" type="button">Play</button>
           </div>
+          <div class="toggle-row">
+            <button
+              id="btn-mute-title"
+              class="secondary"
+              type="button"
+              aria-pressed="false"
+            >
+              Sound: On
+            </button>
+            <button
+              id="btn-motion-title"
+              class="secondary"
+              type="button"
+              aria-pressed="false"
+            >
+              Motion: Full
+            </button>
+            <button
+              id="btn-touch-title"
+              class="secondary"
+              type="button"
+              aria-pressed="false"
+            >
+              Touch: Off
+            </button>
+          </div>
         </div>
       </section>
 
       <section id="screen-playing" class="hud" aria-label="In-game HUD" hidden>
-        <div class="score-badge">Score: <span id="hud-score">0</span></div>
-        <button
-          id="btn-pause"
-          class="secondary"
-          type="button"
-          aria-label="Pause game"
-        >
-          Pause
-        </button>
+        <div class="hud-top">
+          <div class="score-group">
+            <div class="score-badge">Score: <span id="hud-score">0</span></div>
+            <div class="score-badge best">
+              Best: <span id="hud-best">0</span>
+            </div>
+          </div>
+          <div class="hud-actions">
+            <button
+              id="btn-mute-hud"
+              class="secondary"
+              type="button"
+              aria-label="Toggle sound"
+              aria-pressed="false"
+            >
+              Sound: On
+            </button>
+            <button
+              id="btn-pause"
+              class="secondary"
+              type="button"
+              aria-label="Pause game"
+            >
+              Pause
+            </button>
+          </div>
+        </div>
+
+        <div class="touch-controls" aria-label="On-screen touch controls">
+          <div class="touch-cluster">
+            <button
+              id="touch-left"
+              class="touch-btn"
+              type="button"
+              aria-label="Move left"
+            >
+              ◀
+            </button>
+            <button
+              id="touch-right"
+              class="touch-btn"
+              type="button"
+              aria-label="Move right"
+            >
+              ▶
+            </button>
+          </div>
+          <div class="touch-cluster">
+            <button
+              id="touch-fastfall"
+              class="touch-btn"
+              type="button"
+              aria-label="Fast fall"
+            >
+              ▼
+            </button>
+            <button
+              id="touch-jump"
+              class="touch-btn"
+              type="button"
+              aria-label="Jump"
+            >
+              ▲
+            </button>
+          </div>
+        </div>
       </section>
 
       <section
@@ -142,6 +300,27 @@
             <button id="btn-restart-paused" class="secondary" type="button">
               Restart
             </button>
+            <button id="btn-title-paused" class="secondary" type="button">
+              Title
+            </button>
+          </div>
+          <div class="toggle-row">
+            <button
+              id="btn-mute-paused"
+              class="secondary"
+              type="button"
+              aria-pressed="false"
+            >
+              Sound: On
+            </button>
+            <button
+              id="btn-motion-paused"
+              class="secondary"
+              type="button"
+              aria-pressed="false"
+            >
+              Motion: Full
+            </button>
           </div>
         </div>
       </section>
@@ -155,8 +334,17 @@
         <div class="panel">
           <h2>Game Over</h2>
           <p id="final-score" aria-live="polite">Score: 0</p>
+          <p id="new-best" class="best-banner" hidden>New Best!</p>
+          <ol
+            id="ranking-list"
+            class="ranking-list"
+            aria-label="Top scores"
+          ></ol>
           <div class="actions">
             <button id="btn-restart-gameover" type="button">Restart</button>
+            <button id="btn-title-gameover" class="secondary" type="button">
+              Title
+            </button>
           </div>
         </div>
       </section>

@@ -36,12 +36,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M3 — Usability (Touch, pause/blur, persistence, accessibility)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [004](../specs/004-input-controls.md), [005](../specs/005-ui-navigation.md), [006](../specs/006-scoring.md), [008](../specs/008-testing.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#9](https://github.com/wanghy7102/exp_game_1/issues/9), [004](../specs/004-input-controls.md), [005](../specs/005-ui-navigation.md), [006](../specs/006-scoring.md), [008](../specs/008-testing.md)
 - **Depends on:** M2
-- **Scope:** On-screen mobile `TouchAdapter` (`Left`/`Right`/`Jump`/`Fast-fall`/`Pause`, `>= 44×44` CSS px, `touch-action: none`, multi-touch `pointerId`, `pointercancel` cleanup), `paused` screen, window blur pause without auto-resume, `aria-live` Game Over announcement, `localRanking(5)` best-score persistence via `StorageAdapter`, and `Preferences` reduced-motion toggle.
-- **Tests:** `TouchAdapter` and `StorageAdapter` unit tests (validation, ties, corrupted JSON fallback, sequential tab read-before-write); Playwright focus-loss, mobile touch emulation, and reload persistence tests.
-- **Risks:** Stuck touch inputs on `pointercancel`; held jump key accidentally dismissing Game Over.
+- **Scope:** Multi-touch `TouchAdapter` (`>= 56×56` CSS px, `touch-action: none`, `pointerId`, `pointercancel` cleanup), touch toggle, `Preferences` (mute + reduced motion following OS default), `localRanking(5)` best-score persistence + top-5 list + "New Best!", `Title` buttons, and fresh `Enter`/`Escape` shortcuts.
+- **Tests:** `StorageAdapter` unit tests (`readLocalRanking`, ties, corruption, blocked writes); Playwright `TouchAdapter` multi-touch/`pointercancel`, mobile touch (`390×844`, `hasTouch: true`, `touch-action: none`), `Escape`/`Title`, reload best-score persistence, and preference persistence tests.
+- **Risks:** Physical touch hardware unverified until M10.
 
 ### M4 — Visuals (Original sprites, readability, provenance)
 
