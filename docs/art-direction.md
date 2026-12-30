@@ -12,6 +12,7 @@
   - **Dangerous** spikes: base `#631f28`, stripes `#ff6b6b`, spikes `#d4dbe3` / tips `#ffe4e4`
   - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
+  - **Checkpoint deck & flag:** deck `#2b5070`, shadow `#193148`, inactive trim `#ffd166`, pole `#dbe9f7`, inactive pennant `#5c85b8`, active trim/pennant `#62f5a9`
   - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
   - Dust particles: `#b7cde4`
 
@@ -30,11 +31,12 @@
 
 ## Asset provenance inventory
 
-| Asset                                                                                                                      | Source / Creator                             | License                                              | Permitted uses                         | Transformations                       | AI assistance                                            |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
-| Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/DrawPrimitives.ts`, `src/rendering/Effects.ts`) | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives      | Generated with AI coding assistant under owner direction |
-| System monospace font (`index.html`, altitude labels)                                                                      | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                  | None                                                     |
-| Procedural synth audio (`src/audio/AudioManager.ts`, `src/audio/SynthCues.ts`, `src/audio/SoundEffects.ts`)                | Original in-repo PCM WAV synthesis           | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime mono 11.025 kHz WAV data URLs | Generated with AI coding assistant under owner direction |
+| Asset                                                                                                                      | Source / Creator                             | License                                              | Permitted uses                         | Transformations                         | AI assistance                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | --------------------------------------- | -------------------------------------------------------- |
+| Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/DrawPrimitives.ts`, `src/rendering/Effects.ts`) | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives        | Generated with AI coding assistant under owner direction |
+| System monospace font (`index.html`, altitude labels)                                                                      | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                    | None                                                     |
+| Procedural synth audio (`src/audio/AudioManager.ts`, `src/audio/SynthCues.ts`, `src/audio/SoundEffects.ts`)                | Original in-repo PCM WAV synthesis           | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime mono 11.025 kHz WAV data URLs   | Generated with AI coding assistant under owner direction |
+| Store cover art (`docs/itch-io/cover.png`, `630×500`)                                                                      | Original in-repo Canvas artwork              | Private repository (unlicensed; all rights reserved) | Store listing preview                  | Rendered from game palette at `630×500` | Generated with AI coding assistant under owner direction |
 
 ## Presentation review (M9)
 

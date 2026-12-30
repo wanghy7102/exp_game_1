@@ -2,8 +2,8 @@
 
 - **Build, version, commit, branch, date and reviewer:**
   - **Game / version:** `exp-game-1` `v0.1.0`
-  - **Baseline audited commit:** `990cea1` (`main`, post-M10 bouncy upward clearance)
-  - **Branch:** `codex/25-m11-distribution` (Issue #25)
+  - **Baseline audited commit:** `e8b4253` (`main`, post-M10 bouncy upward clearance, longer procedural Normal platforms, and 50-block full-width checkpoints)
+  - **Branch:** `codex/29-m12-store` (Issue #29, updating M11 audit #25)
   - **Date:** 2026-12-29
   - **Reviewer:** Autonomous checks + independent `code-reviewer` rounds across M1–M10 (final M11/M12 doc review completed in M12)
   - **Status:** **Unpublished release candidate** — no git release tag (`v1.0.0`) pushed and no external upload performed pending owner authorization.
@@ -13,23 +13,23 @@
   - Unsupported / unverified hardware: physical iOS/Android phones, physical tablet viewports, real mobile browser dynamic chrome, and physical speaker/headphone audio clipping mix.
 - **Fresh install, local check and remote check links for this commit:**
   - Clean install: `npm ci` on Node `v24.24.0` (`135` packages, `0` vulnerabilities).
-  - Local `npm run check`: `prettier --check .` passed, `eslint .` (**0 errors, 0 warnings**), `tsc --noEmit` passed, `vitest run` (**10 files / 47 tests** passing), `vite build` passed (`dist/index.html` `7.48 kB`, `dist/assets/index-DxcJCN7Q.js` `1,230.45 kB`), `package:zip` passed, `playwright test` (**11/11** passing).
-  - Remote CI (`main` `990cea1`): https://github.com/wanghy7102/exp_game_1/actions/runs/52656215544 (prior M9 `d08296f` green: https://github.com/wanghy7102/exp_game_1/actions/runs/52655578378; M8 `c2fdee1` green: https://github.com/wanghy7102/exp_game_1/actions/runs/52654902416).
+  - Local `npm run check`: `prettier --check .` passed, `eslint .` (**0 errors, 0 warnings**), `tsc --noEmit` passed, `vitest run` (**10 files / 49 tests** passing), `vite build` passed (`dist/index.html` `7.76 kB`, `dist/assets/index-Ca6ALeGI.js` `1,233.88 kB`), `package:zip` passed, `playwright test` (**11/11** passing).
+  - Remote CI (`main` `e8b4253`): https://github.com/wanghy7102/exp_game_1/actions/runs/52657781780 (prior green runs: `f22c0fe` https://github.com/wanghy7102/exp_game_1/actions/runs/52656927874, `b679a6e` https://github.com/wanghy7102/exp_game_1/actions/runs/52656530098, `990cea1` https://github.com/wanghy7102/exp_game_1/actions/runs/52656215544, `d08296f` https://github.com/wanghy7102/exp_game_1/actions/runs/52655578378).
 - **ZIP path, SHA-256, root index and relative assets:**
   - Archive: `distribution/exp-game-1-v0.1.0.zip`
   - Checksum file: `distribution/exp-game-1-v0.1.0.zip.sha256`
-  - SHA-256 (verified matching via `shasum -a 256`): `e212aec2bf4fed57d38c4a1007fe96fe10d44ac113ee64fbd3ff7ebced0f647c`
-  - Archive contents (`unzip -l`): `index.html` (`7,486` bytes), `assets/`, `assets/index-DxcJCN7Q.js` (`1,230,456` bytes) — root `index.html`, zero test/probe/dev artifacts.
-  - Relative asset reference verified inside ZIP `index.html`: `<script type="module" crossorigin src="./assets/index-DxcJCN7Q.js"></script>`.
+  - SHA-256 (verified matching `distribution/exp-game-1-v0.1.0.zip.sha256` on `e8b4253`; note `scripts/package.mjs` embeds file timestamps so each rebuild generates a new hash): `2b509b9c6192e9888cec1b5d7e919bad0abc22f03247a015cab6b3c6ba090495`
+  - Archive contents (`unzip -l`): `index.html` (`7,761` bytes), `assets/`, `assets/index-Ca6ALeGI.js` (`1,233,882` bytes) — root `index.html`, zero test/probe/dev artifacts.
+  - Relative asset reference verified inside ZIP `index.html`: `<script type="module" crossorigin src="./assets/index-Ca6ALeGI.js"></script>`.
 - **Extracted build results at `/` and `/games/exp-game-1/`:**
   - `tests/browser/distribution.spec.ts` passed for both `/` (`405 ms`) and `/games/exp-game-1/` (`333 ms`) against the extracted archive with zero page/console errors.
 - **Input, audio, pause, reload, save recovery and teardown results:**
   - M10 ordinary production build (`vite preview` serving `dist/`, `probeAbsent = true`): desktop (`960×800`) climbed via `WASD`/`Arrows`/`Space` to `score = 2`, paused on `KeyP` and `blur` (staying paused on `focus`), persisted `Sound: Off` and `Motion: Reduced` across reload, returned cleanly to `#screen-title`, zero console/page errors; mobile (`390×844`, `hasTouch: true`) rendered `390×520` canvas, `56×56 px` targets, multi-touch jump+right reached `score = 1`, zero console/page errors.
-  - Unit coverage: `tests/unit/audio.test.ts` (3 tests: WAV synth, cooldown, mute/pause/standalone `die`/`ui`, teardown) and `tests/unit/adapters.test.ts` (6 tests: validation, corruption/blocked storage fallback, `readLocalRanking`, `localRanking(5)` ties). Full Vitest suite: `47/47`.
+  - Unit coverage: `tests/unit/audio.test.ts` (3 tests: WAV synth, cooldown, mute/pause/standalone `die`/`ui`, `checkpoint` cue, teardown) and `tests/unit/adapters.test.ts` (6 tests: validation, corruption/blocked storage fallback, `readLocalRanking`, `localRanking(5)` ties). Full Vitest suite: `49/49`.
   - Browser probe/teardown: `tests/browser/probe.spec.ts` (3 tests) confirms keyboard aliases, blur, fresh presses, screen transitions, and production probe restriction.
 - **Normal-play outcome, balance report and assisted coverage:**
   - 5-policy automated normal-play evaluation (`passive`, `beginner`, `average`, `expert`, `recovery`) across seeds `1..10` documented in [balance-review.md](balance-review.md) (`passive` strictly `0` score; `expert` `6/10` completion at `enemyUnlockTier = 5`, `enemyChance = 0.18`).
-  - M10 added owner-requested bouncy upward clearance (`4` tiers / `256 px` vertical, `28 px` horizontal margin), verified across 100 seeds plus incremental chunk parity and restart cleanup in `tests/unit/generator.test.ts` (5 tests). Note: M8 balance tables predate this PRNG-shifting rule.
+  - M10 added owner-requested bouncy upward clearance (`4` tiers / `256 px` vertical, `28 px` horizontal margin), verified across 100 seeds plus incremental chunk parity and restart cleanup in `tests/unit/generator.test.ts`. Longer procedural Normal platforms (`96 px` or `32%` chance of `144–192 px`, #27, PR #28, `f22c0fe`) and 50-block full-width checkpoints with flagpoles and respawn continue (#30, PR #31, `e8b4253`) were added afterward. Note: M8 balance tables predate these post-M8 generator updates.
   - Assisted fixture rehearsals (`?fixture=bouncy|dangerous|stomp`, `mode: "rehearsal"`) remain strictly separated from normal-play summaries and excluded from production builds.
 - **Visual review, asset rights and disclosure review:**
   - Original procedural pixel/geometric visuals, palette, non-color signifiers, motion limits, and PCM WAV synth cues documented in [art-direction.md](art-direction.md).
@@ -37,7 +37,8 @@
   - AI assistance disclosure: code, procedural visuals, synth audio, and docs generated with AI coding assistant under owner direction.
 - **Open issues, skipped tests, owner release decision and publication scope:**
   - **Skipped / unavailable checks:** real iOS/Android phones, physical tablet viewports, mobile browser dynamic chrome, physical speaker audio mix, and human long-climb (`score > 30`) playtests.
-  - **Known follow-up:** M8 balance tables predate the M10 bouncy-clearance PRNG shift; splitting enemy RNG into its own seeded stream and running `>= 50` seeds is optional future polish.
+  - **Known follow-up:** M8 balance tables predate M10 bouncy clearance (`990cea1`), longer Normal platforms (`f22c0fe`), and 50-block checkpoints (`e8b4253`); splitting enemy RNG into its own seeded stream and running `>= 50` seeds is optional future polish.
   - **Owner release decision & publication scope:** **Pending owner sign-off.** Do not push release tags (`v1.0.0`) or upload/publish externally (e.g., itch.io) without explicit owner authorization.
 - **Draft artifact verification and final links when available:**
-  - Local unpublished itch.io listing pack generated in M12 (`distribution/itch/`).
+  - Local unpublished itch.io listing pack verified in M12 (`distribution/itch/01.png`–`05.png`, `cover.png`, `Listing.txt`).
+  - Owner upload, draft embed verification, visibility selection, and `v1.0.0` release tag remain pending owner authorization.

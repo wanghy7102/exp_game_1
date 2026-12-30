@@ -117,9 +117,9 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M12 — Store (Authorized publication prep)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [itch.io listing](itch-io/README.md)
+- **Approval:** Approved (prep only) | **Progress:** Done (`[x]`, unpublished)
+- **Issue & evidence:** [#29](https://github.com/wanghy7102/exp_game_1/issues/29), [itch.io listing](itch-io/README.md), [art direction](art-direction.md), [release candidate](release-candidate.md)
 - **Depends on:** M11
-- **Scope:** Generate gameplay screenshots via `npm run listing:demo`, preview the embedded draft build, and keep release publication strictly gated behind owner authorization.
-- **Tests:** Verified listing assets and draft release preview.
-- **Risks:** External publication or tag release triggered before owner sign-off.
+- **Scope:** Generated original `630×500` `docs/itch-io/cover.png` (matching game palette and bouncy-clearance layout), completed `docs/itch-io/listing.json` with truthful AI disclosure and 5 uniquely named scenes, and ran `npm run listing` producing `distribution/itch/01.png`–`05.png`, `cover.png`, and `Listing.txt`. All 6 images visually inspected.
+- **Tests:** `npm run listing`, `npm run format && npm run check`, and independent review of M11/M12 docs & listing metadata.
+- **Risks:** External itch.io upload, visibility switch, and `v1.0.0` release tag remain strictly gated behind owner authorization.
