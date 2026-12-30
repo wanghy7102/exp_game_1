@@ -90,12 +90,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M9 — Polish (Presentation & motion review)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [002](../specs/002-visual-design.md), [003](../specs/003-audio.md), [005](../specs/005-ui-navigation.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#21](https://github.com/wanghy7102/exp_game_1/issues/21), [002](../specs/002-visual-design.md), [003](../specs/003-audio.md), [005](../specs/005-ui-navigation.md), [art direction](art-direction.md)
 - **Depends on:** M8
-- **Scope:** Review visuals, contrast, typography, reduced-motion behavior, and audio mix at actual play size and high scroll speeds before release prep.
-- **Tests:** Presentation review + updated approved visual baselines.
-- **Risks:** Minor visual/readability friction hidden in static screenshots.
+- **Scope:** Extracted `src/rendering/DrawPrimitives.ts` and `src/ui/RankingAdapter.ts`, and tightened `SoundEffects`, `GameRenderer`, `GameScene`, and `GameSceneAdapters` so `npm run lint` passes with **0 errors and 0 warnings**; added Playwright test for OS `prefers-reduced-motion: reduce` default/override; recorded M9 presentation/contrast/motion/audio notes in [art-direction.md](art-direction.md).
+- **Tests:** Full `npm run check` including 11 Playwright tests.
+- **Risks:** Physical speaker mix and real mobile hardware brightness/contrast verified in M10.
 
 ### M10 — Live play (Ordinary build & device check)
 

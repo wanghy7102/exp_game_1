@@ -30,12 +30,20 @@
 
 ## Asset provenance inventory
 
-| Asset                                                                                                       | Source / Creator                             | License                                              | Permitted uses                         | Transformations                       | AI assistance                                            |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
-| Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/Effects.ts`)                     | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives      | Generated with AI coding assistant under owner direction |
-| System monospace font (`index.html`, altitude labels)                                                       | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                  | None                                                     |
-| Procedural synth audio (`src/audio/AudioManager.ts`, `src/audio/SynthCues.ts`, `src/audio/SoundEffects.ts`) | Original in-repo PCM WAV synthesis           | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime mono 11.025 kHz WAV data URLs | Generated with AI coding assistant under owner direction |
+| Asset                                                                                                                      | Source / Creator                             | License                                              | Permitted uses                         | Transformations                       | AI assistance                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
+| Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/DrawPrimitives.ts`, `src/rendering/Effects.ts`) | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives      | Generated with AI coding assistant under owner direction |
+| System monospace font (`index.html`, altitude labels)                                                                      | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                  | None                                                     |
+| Procedural synth audio (`src/audio/AudioManager.ts`, `src/audio/SynthCues.ts`, `src/audio/SoundEffects.ts`)                | Original in-repo PCM WAV synthesis           | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime mono 11.025 kHz WAV data URLs | Generated with AI coding assistant under owner direction |
+
+## Presentation review (M9)
+
+- **Figure-ground contrast:** `#72ebd9` player, `#62f5a9` bouncy cap, `#ff6b6b`/`#ffe4e4` spikes, and `#e67e36`/`#ffd166` patrol enemy remain clearly separable against the `#0e192b` slate interior and `#132238` masonry without relying solely on hue.
+- **Typography & spacing:** System monospace labels (`11 px`) align cleanly beside `6 px` brick walls at 5-block intervals; HUD buttons keep `>= 44 px` touch targets with zero canvas overlap on desktop (`960×800`) and mobile (`390×844`).
+- **Motion & accessibility:** `prefers-reduced-motion: reduce` defaults the UI to `Motion: Reduced` (verified via Playwright) and clears/suppresses particles, bounce compression, and micro-shake immediately.
+- **Audio mix:** Cooldown (`45 ms`), hard-landing gate (`>= 500 px/s`), standalone pause-safe `die`/`ui` cues, and blur/mute teardown verified in unit tests; physical speaker clipping check remains deferred to M10 hardware review.
+- **Code hygiene:** Stateless draw routines extracted into `src/rendering/DrawPrimitives.ts`; ESLint passes with 0 errors and 0 warnings.
 
 ## Evidence
 
-- Verified desktop (`960×800`), mobile (`390×844`, `hasTouch: true`), and reduced-motion rendering via Playwright (`npm run check`) and live preview (`http://127.0.0.1:5173/`).
+- Verified desktop (`960×800`), mobile (`390×844`, `hasTouch: true`), and OS `prefers-reduced-motion: reduce` default/override via Playwright (`npm run check`) and live preview (`http://127.0.0.1:5173/`).
