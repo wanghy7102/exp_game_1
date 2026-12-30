@@ -21,6 +21,8 @@ export const playerBounds = { width: 28, height: 36 } as const;
 export const platformDefaults = {
   height: 14,
   normalWidth: 96,
+  longNormalMinWidth: 144,
+  longNormalMaxWidth: 192,
   bouncyWidth: 88,
   dangerousWidth: 84,
   landingTolerancePx: 8,

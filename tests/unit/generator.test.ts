@@ -60,6 +60,8 @@ describe("PlatformGenerator", () => {
 
   it("maintains safe reachability, hazard clearance, and host-platform enemy rules across 100 seeds", () => {
     let sawBouncy = false;
+    let sawStandardNormal = false;
+    let sawLongNormal = false;
     let sawDangerous = false;
     let sawEnemy = false;
 
@@ -75,6 +77,15 @@ describe("PlatformGenerator", () => {
         expect(p.x).toBeGreaterThanOrEqual(playableMinX);
         expect(p.x + p.width).toBeLessThanOrEqual(playableMaxX);
         if (p.kind === "bouncy") sawBouncy = true;
+        if (p.kind === "normal" && p.y < startBaselineY) {
+          const isStandard = p.width === platformDefaults.normalWidth;
+          const isLong =
+            p.width >= platformDefaults.longNormalMinWidth &&
+            p.width <= platformDefaults.longNormalMaxWidth;
+          expect(isStandard || isLong).toBe(true);
+          if (isStandard) sawStandardNormal = true;
+          if (isLong) sawLongNormal = true;
+        }
       }
 
       for (let i = 1; i < safe.length; i++) {
@@ -138,6 +149,8 @@ describe("PlatformGenerator", () => {
       }
     }
     expect(sawBouncy).toBe(true);
+    expect(sawStandardNormal).toBe(true);
+    expect(sawLongNormal).toBe(true);
     expect(sawDangerous).toBe(true);
     expect(sawEnemy).toBe(true);
   });

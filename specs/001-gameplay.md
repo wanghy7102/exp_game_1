@@ -36,7 +36,7 @@ All numeric values below are **Proposed defaults** to be tuned during M1–M2 an
 
 All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: players pass upward through them and land only while descending (`vy >= 0`) with previous-tick feet at or above the platform top (`prevBottom <= platform.top + landingTolerance`).
 
-- **Normal:** Safe solid ledge. Landing grounds the player, zeroes downward velocity, and refreshes jump availability.
+- **Normal:** Safe solid ledge. Landing grounds the player, zeroes downward velocity, and refreshes jump availability. Procedural Normal ledges vary between standard (`96 px`) and longer ledges (**Proposed default:** `32%` chance of `144–192 px`) to provide varied landing and enemy-patrol spaces.
 - **Bouncy:** Landing from above immediately launches the player upward at boosted velocity without requiring a jump press, resetting coyote time and jump buffer.
 - **Dangerous:** Always-lethal spike platform. Any overlap with the player hitbox triggers instant 1-hit defeat (`playerDied`).
 
