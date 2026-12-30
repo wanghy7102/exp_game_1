@@ -29,8 +29,6 @@ export const palette = {
   playerTuft: 0xb7fff4,
   playerDead: 0x7e8f9e,
   playerEye: 0x081321,
-  checkpointFill: 0x2b5070,
-  checkpointShadow: 0x193148,
   checkpointCap: 0xffd166,
   flagPole: 0xdbe9f7,
   flagInactive: 0x5c85b8,
@@ -263,7 +261,7 @@ function drawCheckpointFlag(
   g.fillStyle(palette.checkpointCap).fillRect(poleX - 2, poleTop - 2, 5, 4);
 }
 
-/** Draw a full-width Checkpoint deck with a centered flagpole on top. */
+/** Draw a full-width Normal-styled Checkpoint deck with a centered flagpole on top. */
 export function drawCheckpointPlatform(
   g: Phaser.GameObjects.Graphics,
   p: Platform,
@@ -271,23 +269,7 @@ export function drawCheckpointPlatform(
   y: number,
   activated: boolean,
 ) {
-  g.fillStyle(palette.checkpointShadow).fillRect(
-    x,
-    y + 4,
-    p.width,
-    p.height - 4,
-  );
-  g.fillStyle(palette.checkpointFill).fillRect(x, y, p.width, p.height - 3);
-  g.fillStyle(activated ? palette.flagActive : palette.checkpointCap).fillRect(
-    x,
-    y,
-    p.width,
-    4,
-  );
-  g.lineStyle(1, palette.checkpointShadow);
-  for (let o = 32; o < p.width; o += 32) {
-    g.lineBetween(x + o, y + 4, x + o, y + p.height);
-  }
+  drawNormalPlatform(g, p, x, y);
   drawCheckpointFlag(g, x + Math.round(p.width / 2), y, activated);
 }
 

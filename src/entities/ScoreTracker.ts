@@ -8,7 +8,7 @@ import type { Events } from "../events/types";
 
 /**
  * Tracks monotonic vertical climbing score (one block higher = +1 score)
- * and emits checkpointReached at every 50-block milestone.
+ * and emits checkpointReached at every 100-block milestone.
  */
 export class ScoreTracker {
   private peakBlock = 0;

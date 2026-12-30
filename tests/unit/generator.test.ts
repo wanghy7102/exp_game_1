@@ -199,7 +199,7 @@ describe("PlatformGenerator", () => {
     expect(afterRestart).toEqual(fresh);
   });
 
-  it("places full-width checkpoint platforms every 50 blocks with zero hazards or enemies, and matches startBlock respawn", () => {
+  it("places full-width checkpoint platforms every 100 blocks with zero hazards or enemies, and matches startBlock respawn", () => {
     const fullTop = -checkpointIntervalBlocks * 2 * blockHeightPx - 320;
     const { platforms, enemies } = generateForSeed(77, fullTop);
     for (const block of [
@@ -219,7 +219,7 @@ describe("PlatformGenerator", () => {
       expect(enemies.filter((e) => e.y + e.height === y)).toHaveLength(0);
     }
 
-    // Restarting at block 50 preserves the exact platforms above block 50.
+    // Restarting at block 100 preserves the exact platforms above block 100.
     const loop = new EventLoop<Events>();
     new PlatformGenerator().connect(loop);
     let respawnPlatforms: Platform[] = [];

@@ -118,7 +118,7 @@ describe("SynthCues & SoundEffects", () => {
     h.loop.emit({ type: "enemyStomped", enemyId: 1, enemyTop: 300 });
     expect(h.cues.stomp.play).toHaveBeenCalledTimes(1);
 
-    h.loop.emit({ type: "checkpointReached", block: 50, y: -2640 });
+    h.loop.emit({ type: "checkpointReached", block: 100, y: -5840 });
     expect(h.cues.checkpoint.play).toHaveBeenCalledTimes(1);
 
     h.dispose();

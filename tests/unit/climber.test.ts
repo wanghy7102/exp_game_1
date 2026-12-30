@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
   cameraConfig,
+  checkpointIntervalBlocks,
   platformDefaults,
   playerBounds,
   startBaselineY,
@@ -299,7 +300,7 @@ describe("Climber core loop", () => {
     expect(score).toBe(1);
   });
 
-  it("emits checkpointReached every 50 blocks and respawns on top of the checkpoint platform", () => {
+  it("emits checkpointReached every 100 blocks and respawns on top of the checkpoint platform", () => {
     const loop = new EventLoop<Events>();
     connectClimberWorld(loop);
     let score = 0;
@@ -321,8 +322,9 @@ describe("Climber core loop", () => {
       platforms = e.platforms;
     });
 
+    const cpBlock = checkpointIntervalBlocks;
     loop.emit({ type: "restart", seed: 42 });
-    const cpY = startBaselineY - 50 * blockHeightPx;
+    const cpY = startBaselineY - cpBlock * blockHeightPx;
     loop.emit({
       type: "playerSettled",
       x: 100,
@@ -333,16 +335,16 @@ describe("Climber core loop", () => {
       alive: true,
     });
     loop.emit({ type: "score" });
-    expect(score).toBe(50);
+    expect(score).toBe(cpBlock);
     expect(checkpoints).toEqual([
-      { type: "checkpointReached", block: 50, y: cpY },
+      { type: "checkpointReached", block: cpBlock, y: cpY },
     ]);
 
-    loop.emit({ type: "restart", seed: 42, startBlock: 50 });
+    loop.emit({ type: "restart", seed: 42, startBlock: cpBlock });
     loop.emitPhases({ type: "render" });
-    expect(score).toBe(50);
+    expect(score).toBe(cpBlock);
     expect(player?.y).toBe(cpY - playerBounds.height);
-    expect(camera?.top).toBe(-50 * blockHeightPx);
+    expect(camera?.top).toBe(-cpBlock * blockHeightPx);
     expect(platforms[0]?.kind).toBe("checkpoint");
     expect(platforms[0]?.y).toBe(cpY);
   });
