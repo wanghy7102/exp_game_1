@@ -1,7 +1,9 @@
 export type ClimberAction =
   "moveLeft" | "moveRight" | "jump" | "fastFall" | "pause";
 
-export type PlatformKind = "normal";
+export type PlatformKind = "normal" | "bouncy" | "dangerous";
+
+export type FixtureMode = "bouncy" | "dangerous" | "stomp";
 
 export interface Platform {
   readonly id: number;
@@ -12,6 +14,17 @@ export interface Platform {
   readonly kind: PlatformKind;
 }
 
+export interface Enemy {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly vx: number;
+  readonly minX: number;
+  readonly maxX: number;
+}
+
 export interface InputSnapshot {
   readonly left: boolean;
   readonly right: boolean;
@@ -20,10 +33,10 @@ export interface InputSnapshot {
   readonly fastFall: boolean;
 }
 
-export type DeathReason = "fall";
+export type DeathReason = "fall" | "spike" | "enemy";
 
 export type Events = {
-  restart: { type: "restart"; seed: number };
+  restart: { type: "restart"; seed: number; fixture?: FixtureMode };
   advance: { type: "advance" };
   input: { type: "input" };
   move: { type: "move" };
@@ -52,6 +65,12 @@ export type Events = {
     platformId: number;
     platformTop: number;
   };
+  playerBounced: {
+    type: "playerBounced";
+    platformId: number;
+    platformTop: number;
+  };
+  enemyStomped: { type: "enemyStomped"; enemyId: number; enemyTop: number };
   playerSettled: {
     type: "playerSettled";
     x: number;
@@ -74,6 +93,9 @@ export type Events = {
     type: "platformsSnapshot";
     platforms: readonly Platform[];
   };
+  enemiesReset: { type: "enemiesReset"; enemies: readonly Enemy[] };
+  enemiesAdded: { type: "enemiesAdded"; enemies: readonly Enemy[] };
+  enemiesSnapshot: { type: "enemiesSnapshot"; enemies: readonly Enemy[] };
   scoreUpdated: { type: "scoreUpdated"; score: number };
   renderPlayer: {
     type: "renderPlayer";
@@ -95,6 +117,10 @@ export type Events = {
   renderPlatforms: {
     type: "renderPlatforms";
     platforms: readonly Platform[];
+  };
+  renderEnemies: {
+    type: "renderEnemies";
+    enemies: readonly Enemy[];
   };
   renderScore: { type: "renderScore"; score: number };
 };

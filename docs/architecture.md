@@ -4,18 +4,19 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 
 [ClimberWorld](../src/game/ClimberWorld.ts) connects pure systems and isolated entities onto one `EventLoop`:
 
-- [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal** tiers ahead of the rising camera.
+- [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms.
 - [PlatformField](../src/entities/PlatformField.ts) owns active platforms, culls expired entries below the viewport, and emits `platformsSnapshot`.
-- [CameraState](../src/entities/CameraState.ts) tracks upward follow and starts rising auto-scroll after the first jump.
-- [CollisionResolver](../src/game/CollisionResolver.ts) detects one-way landings and fall-off centrally, resolving landings before checking the rising bottom edge.
+- [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol enemies, reverses them at platform edges, removes stomped enemies, and emits `enemiesSnapshot`.
+- [CameraState](../src/entities/CameraState.ts) tracks upward follow and ramps rising auto-scroll speed with block score after the first jump.
+- [CollisionResolver](../src/game/CollisionResolver.ts) evaluates hazards, enemies, landings, and fall-off centrally (priority: spike > non-stomped enemy > stomp > bouncy/normal > fall).
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`).
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
 
-After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) draws the frame. Dispose every subscription on teardown.
+After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) draws the frame. Dispose every subscription on teardown.
 
 [EventLoop](../src/events/EventLoop.ts) drains synchronous FIFO reactions before each phase. On failure it discards both queues and rethrows. State changes are not rolled back. Recreate the session after a fatal error.
 
-For new mechanics (e.g., M2 **Bouncy** / **Dangerous** platforms and patrol enemies), add payloads in `src/events/types.ts`, put ordering in `TickScheduler`, resolve contacts centrally in `CollisionResolver`, keep entities isolated with no peer imports, and inject seeded randomness. Keep private tuning local and shared dimensions in `src/config.ts`.
+For new mechanics, add payloads in `src/events/types.ts`, put ordering in `TickScheduler`, resolve contacts centrally in `CollisionResolver`, keep entities isolated with no peer imports, and inject seeded randomness. Keep private tuning local and shared dimensions in `src/config.ts`.
 
 ## Optional adapters
 

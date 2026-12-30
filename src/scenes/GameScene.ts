@@ -7,7 +7,7 @@ import { InputManager } from "../input/InputManager";
 import { keyboard } from "../input/KeyboardAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
 import { screenManager } from "../ui/ScreenManager";
-import { gameProbe, readProbeSeed } from "./gameProbe";
+import { gameProbe, readProbeFixture, readProbeSeed } from "./gameProbe";
 
 type Screen = "title" | "playing" | "paused" | "gameover";
 
@@ -74,8 +74,15 @@ function onClick(target: HTMLElement, handler: () => void) {
   return () => target.removeEventListener("click", handler);
 }
 
+/** Read optional browser-test fixture mode strictly in dev fixture builds. */
+function readActiveFixture() {
+  return import.meta.env.DEV && import.meta.env.MODE === "browser-test"
+    ? readProbeFixture()
+    : undefined;
+}
+
 /**
- * Main M1 Phaser scene connecting the pure EventLoop simulation,
+ * Main Phaser scene connecting the pure EventLoop simulation,
  * keyboard adapter, accessible screen panels, renderer, and optional dev probe.
  */
 export class GameScene extends Phaser.Scene {
@@ -101,20 +108,49 @@ export class GameScene extends Phaser.Scene {
       // GameSession.frame() already emits render once after its catch-up ticks.
       if (!this.inFrame) loop.emitPhases({ type: "render" });
     };
-
+    const emitRestart = (advance: boolean) => this.emitRestart(loop, advance);
     const startRun = () => {
       input.clear();
       this.session?.reset();
-      loop.emit({ type: "restart", seed: this.nextSeed(true) });
+      emitRestart(true);
       setScreen("playing");
     };
-
     const togglePause = () => {
-      if (this.screen === "playing") setScreen("paused");
-      else if (this.screen === "paused") setScreen("playing");
+      if (this.screen === "playing" || this.screen === "paused")
+        setScreen(this.screen === "playing" ? "paused" : "playing");
     };
+    const disconnect = this.connectAll(
+      loop,
+      input,
+      dom,
+      setScreen,
+      startRun,
+      togglePause,
+    );
+    emitRestart(false);
+    setScreen("title");
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
+  }
 
-    const disconnect = combineUnsubscribes([
+  /** Emit a restart event using a deterministic seed and optional dev fixture. */
+  private emitRestart(loop: EventLoop<Events>, advance: boolean) {
+    loop.emit({
+      type: "restart",
+      seed: this.nextSeed(advance),
+      fixture: readActiveFixture(),
+    });
+  }
+
+  /** Register simulation, renderer, input, UI, and gated probe subscriptions. */
+  private connectAll(
+    loop: EventLoop<Events>,
+    input: InputManager<ClimberAction>,
+    dom: SceneDom,
+    setScreen: (screen: Screen) => void,
+    startRun: () => void,
+    togglePause: () => void,
+  ) {
+    return combineUnsubscribes([
       connectClimberWorld(loop),
       new GameRenderer().connect(loop, this.add.graphics()),
       this.wireInput(loop, input, togglePause, () => {
@@ -125,11 +161,6 @@ export class GameScene extends Phaser.Scene {
         ? gameProbe(loop, this.game.canvas, () => this.screen)
         : () => undefined,
     ]);
-
-    // Seed the title backdrop without advancing runCount so ?seed=N applies to run 1.
-    loop.emit({ type: "restart", seed: this.nextSeed(false) });
-    setScreen("title");
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
   }
 
   /** Step the fixed-tick simulation only during active play. */

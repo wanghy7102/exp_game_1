@@ -3,7 +3,7 @@
 Tracks **approval status** separately from **completion progress**. Every milestone links to owning specs, acceptance criteria, test layers, and key risks. Confirm scope changes with the owner before starting a proposed milestone.
 
 - **Specs & roadmap issue:** [#3](https://github.com/wanghy7102/exp_game_1/issues/3) (`specs/000`–`008`)
-- **Design status:** Specs approved with unconfirmed numeric/tuning values marked **Proposed default**; M1–M12 implementation awaiting approval.
+- **Design status:** Specs approved with numeric defaults tuned in M1–M8; owner approved proceeding autonomously through M2–M12 (external publication/tagging remains gated).
 
 ## Approved & completed
 
@@ -14,7 +14,7 @@ Tracks **approval status** separately from **completion progress**. Every milest
 - **Scope:** Clean Phaser/TypeScript/EventLoop starter on Node 24 with moving calibration marker, CI workflows, packaging, and Playwright suite.
 - **Verification:** `npm run check` passed (unit, integration, build, ZIP, Playwright) and live browser preview verified.
 
-## Proposed vertical slices (ordered by dependency, awaiting approval)
+## Vertical slices (ordered by dependency)
 
 ### M1 — Core loop (Normal climb slice)
 
@@ -27,12 +27,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M2 — Systems (Platforms, enemies, ramping, tie-breaking)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [001](../specs/001-gameplay.md), [007](../specs/007-architecture.md), [008](../specs/008-testing.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#7](https://github.com/wanghy7102/exp_game_1/issues/7), [001](../specs/001-gameplay.md), [007](../specs/007-architecture.md), [008](../specs/008-testing.md)
 - **Depends on:** M1
-- **Scope:** **Bouncy** launch pads, always-lethal **Dangerous** spike platforms, stompable patrol enemies on Normal platforms, altitude-driven camera scroll speed ramp, generator reachability invariant (safe path beside every Dangerous tier), and centralized `CollisionResolver` competing-outcome tie-breaking.
-- **Tests:** Reachability invariant across `>= 100` seeds; unit tests for Bouncy, Dangerous, patrol reversal, stomp vs. hurt, and simultaneous spike+stomp; gated `browser-test` fixture specs (excluded from production).
-- **Risks:** Impossible procedural layouts; ambiguous stomp hitbox boundaries.
+- **Scope:** **Bouncy** launch pads, always-lethal **Dangerous** spike platforms, stompable patrol enemies on **Normal** platforms, altitude-driven camera scroll speed ramp (`36 → 150 px/s` over 60 blocks), generator reachability + safe clearance invariant, and deterministic `CollisionResolver` competing-outcome tie-breaking.
+- **Tests:** Reachability & clearance invariant across 100 seeds; unit tests for Bouncy, Dangerous, patrol reversal, stomp vs. hurt, simultaneous spike+stomp, and scroll ramp; gated `browser-test` fixture specs (`?fixture=bouncy|dangerous|stomp`).
+- **Risks:** Further difficulty curve calibration scheduled in M8 balance review.
 
 ### M3 — Usability (Touch, pause/blur, persistence, accessibility)
 

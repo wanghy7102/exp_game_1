@@ -1,24 +1,47 @@
-import { platformDefaults, viewport } from "../config";
+import { enemyBounds, platformDefaults, viewport } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Events, Platform } from "../events/types";
+import type { Enemy, Events, Platform } from "../events/types";
 
 type PlayerSnapshot = Events["playerMoved"];
 
 interface CollisionOutcome {
+  readonly spikeHit: boolean;
+  readonly enemyHit: boolean;
+  readonly stompedEnemy?: Enemy;
   readonly landed?: Platform;
   readonly fellOff: boolean;
 }
 
+const emptyOutcome: CollisionOutcome = {
+  spikeHit: false,
+  enemyHit: false,
+  fellOff: false,
+};
+
+/** Test axis-aligned bounding box overlap between two rectangles. */
+function overlaps(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+): boolean {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
 /**
- * Evaluate candidate platform landings and camera fall-off centrally.
- * Resolves safe platform landing before checking the rising bottom boundary
- * so saving a jump on the bottom edge wins on the same tick.
+ * Evaluate candidate hazard, enemy, platform, and camera fall-off contacts centrally.
+ * Priority: spike > non-stomped enemy > stomp > bouncy/normal landing > fall-off.
  */
 export class CollisionResolver {
   private player?: PlayerSnapshot;
   private platforms: readonly Platform[] = [];
+  private enemies: readonly Enemy[] = [];
   private cameraBottom: number = viewport.height;
-  private pending: CollisionOutcome = { fellOff: false };
+  private pending: CollisionOutcome = emptyOutcome;
 
   /** Subscribe to world snapshots, collide, and resolve phases. */
   connect(loop: EventLoop<Events>) {
@@ -29,6 +52,9 @@ export class CollisionResolver {
       }),
       loop.on("platformsSnapshot", ({ platforms }) => {
         this.platforms = platforms;
+      }),
+      loop.on("enemiesSnapshot", ({ enemies }) => {
+        this.enemies = enemies;
       }),
       loop.on("cameraUpdated", ({ bottom }) => {
         this.cameraBottom = bottom;
@@ -42,27 +68,90 @@ export class CollisionResolver {
   private reset() {
     this.player = undefined;
     this.platforms = [];
+    this.enemies = [];
     this.cameraBottom = viewport.height;
-    this.pending = { fellOff: false };
+    this.pending = emptyOutcome;
   }
 
-  /** Gather landing and fall-off candidates from the latest tick snapshots. */
+  /** Gather hazard, enemy, landing, and fall-off candidates from latest snapshots. */
   private detectCollisions() {
     const player = this.player;
     if (!player || !player.alive) {
-      this.pending = { fellOff: false };
+      this.pending = emptyOutcome;
       return;
     }
+    const spikeHit = this.hasSpikeOverlap(player);
+    const { enemyHit, stompedEnemy } = this.checkEnemies(player);
     const landed = this.findLandingPlatform(player);
-    // Landing snaps feet back onto the platform top before the fall check runs.
+    // Landing snaps feet onto the platform top before the bottom-edge fall check runs.
     const effectiveBottom = landed ? landed.y : player.y + player.height;
     this.pending = {
+      spikeHit,
+      enemyHit,
+      stompedEnemy,
       landed,
       fellOff: effectiveBottom > this.cameraBottom,
     };
   }
 
-  /** Select the highest one-way platform intersected while descending. */
+  /** Return true if the player overlaps any always-lethal Dangerous platform. */
+  private hasSpikeOverlap(player: PlayerSnapshot): boolean {
+    for (const platform of this.platforms) {
+      if (platform.kind !== "dangerous") continue;
+      if (
+        overlaps(
+          player.x,
+          player.y,
+          player.width,
+          player.height,
+          platform.x,
+          platform.y,
+          platform.width,
+          platform.height,
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Classify enemy contacts into descending stomps versus fatal side/bottom hits. */
+  private checkEnemies(player: PlayerSnapshot): {
+    enemyHit: boolean;
+    stompedEnemy?: Enemy;
+  } {
+    const prevBottom = player.prevY + player.height;
+    let enemyHit = false;
+    let stompedEnemy: Enemy | undefined;
+
+    for (const enemy of this.enemies) {
+      if (
+        !overlaps(
+          player.x,
+          player.y,
+          player.width,
+          player.height,
+          enemy.x,
+          enemy.y,
+          enemy.width,
+          enemy.height,
+        )
+      ) {
+        continue;
+      }
+      const isStomp =
+        player.vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx;
+      if (isStomp && (!stompedEnemy || enemy.y < stompedEnemy.y)) {
+        stompedEnemy = enemy;
+      } else {
+        enemyHit = true;
+      }
+    }
+    return { enemyHit, stompedEnemy };
+  }
+
+  /** Select the highest safe one-way platform intersected while descending. */
   private findLandingPlatform(player: PlayerSnapshot): Platform | undefined {
     if (player.vy < 0) return undefined;
     const prevBottom = player.prevY + player.height;
@@ -71,6 +160,7 @@ export class CollisionResolver {
     let best: Platform | undefined;
 
     for (const platform of this.platforms) {
+      if (platform.kind === "dangerous") continue;
       const overlapsX =
         playerRight > platform.x && player.x < platform.x + platform.width;
       const crossedTop =
@@ -83,18 +173,38 @@ export class CollisionResolver {
     return best;
   }
 
-  /** Emit deterministic fact events in priority order. */
+  /** Emit deterministic fact events in strict priority order. */
   private emitOutcomes(loop: EventLoop<Events>) {
-    const { landed, fellOff } = this.pending;
-    if (landed) {
+    const { spikeHit, enemyHit, stompedEnemy, landed, fellOff } = this.pending;
+    if (spikeHit) {
+      loop.emit({ type: "playerDied", reason: "spike" });
+      return;
+    }
+    if (enemyHit) {
+      loop.emit({ type: "playerDied", reason: "enemy" });
+      return;
+    }
+    if (stompedEnemy) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: stompedEnemy.id,
+        enemyTop: stompedEnemy.y,
+      });
+      return;
+    }
+    if (landed?.kind === "bouncy") {
+      loop.emit({
+        type: "playerBounced",
+        platformId: landed.id,
+        platformTop: landed.y,
+      });
+    } else if (landed) {
       loop.emit({
         type: "playerLanded",
         platformId: landed.id,
         platformTop: landed.y,
       });
     }
-    if (fellOff) {
-      loop.emit({ type: "playerDied", reason: "fall" });
-    }
+    if (fellOff) loop.emit({ type: "playerDied", reason: "fall" });
   }
 }
