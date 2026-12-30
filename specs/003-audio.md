@@ -1,10 +1,61 @@
 # Audio
 
-Proposed
+Status: **Approved** (cue synthesis details labeled **Proposed default**). Tracking issue: [#3](https://github.com/wanghy7102/exp_game_1/issues/3).
 
-Map events to cues. Define user activation, mute, persistence and teardown.
+## Principles
 
-## Acceptance
+- All audio cues and any ambient/music loop must be **original** (synthesized via Web Audio or original generated media owned by this project).
+- Domain modules never call Web Audio directly; `AudioManager` (`src/audio/AudioManager.ts`) subscribes to `EventLoop` fact events at the scene boundary.
 
-- [ ] Record approved behavior and a boundary case.
-- [ ] Link the milestone issue and verification evidence.
+## Event-to-cue mapping (Proposed default synth cues)
+
+| Game event                       | Cue behavior                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `playerJumped`                   | Short crisp upward chirp                                                                             |
+| `playerBounced` (Bouncy pad)     | Bright elastic spring launch sweep (higher pitch than normal jump)                                   |
+| `playerLanded` (from fast-fall)  | Soft muted thud cue (suppressed on gentle taps to avoid clutter)                                     |
+| `enemyStomped`                   | Punchy pop + harmonic bounce tone                                                                    |
+| `scoreBestReached`               | Brief subtle chime once per run when passing previous local best (when prior best > 0)               |
+| `playerDied`                     | Short descending defeat tone                                                                         |
+| `screenPaused` / `screenResumed` | Subtle UI tick                                                                                       |
+| Optional background loop         | **Proposed default:** gentle rhythmic synth pulse; muted/suspended cleanly with pause or mute toggle |
+
+## Activation, mute, and persistence
+
+- **User-gesture activation:** Audio context/elements initialize or resume strictly on the first user gesture (keyboard press or pointer/touch), never on page load.
+- **Mute toggle:** Connected to `Preferences` via `StorageAdapter` (in-memory fallback if storage is unavailable). Muting silences all transient cues and music immediately without altering simulation state.
+- **Persistence:** Mute preference persists across sessions under versioned `Preferences` storage.
+
+## Focus and teardown
+
+- On tab `blur` or `document.hidden`, `AudioManager` suspends playback immediately.
+- On scene shutdown or restart, all active transient media cues, timers, and `EventLoop` subscriptions are stopped and disposed so no audio leaks or stacks across restarts.
+
+## Boundary and failure cases
+
+- Browser blocks autoplay before gesture: game starts silently and unlocks audio smoothly on the next valid user interaction without throwing console errors.
+- Rapid repeated restarts or pause/resume toggling: previous cues stop cleanly with zero duplicate loops.
+- `localStorage` unavailable: mute toggle still works for the current session via in-memory fallback.
+- High-frequency landings or fast-fall stomps: enforce per-cue rate limiting/cooldown (**Proposed default:** `>= 40 ms`) so sound never clips.
+
+## Test layers and acceptance
+
+- **Unit tests:** Mock audio port verifying event-to-cue dispatch, mute gating, focus suspend, and full subscription/cue disposal on teardown.
+- **Manual/browser check (M5/M9):** Verify first-gesture activation, mute toggle persistence across reload, tab blur silence, and clean restart teardown with no console errors.
+
+## Cross-links
+
+- [Product requirements](000-product-requirements.md)
+- [Gameplay](001-gameplay.md)
+- [Architecture](007-architecture.md)
+- [Testing](008-testing.md)
+
+## Acceptance checklist
+
+- [x] Map gameplay events to original cues and define activation, mute, persistence, focus, and teardown rules.
+- [ ] Implement original cues and verify M5 teardown and activation checks.
+
+## Issue-sized tasks
+
+1. **M5a:** Wire original synth cue generator/playback into `AudioManager` driven by `EventLoop` events.
+2. **M5b:** Connect mute preference persistence, blur suspend, per-cue cooldown, and restart teardown tests.

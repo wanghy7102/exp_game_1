@@ -1,10 +1,114 @@
 # Gameplay
 
-Proposed
+Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed default**). Tracking issue: [#3](https://github.com/wanghy7102/exp_game_1/issues/3).
 
-Specify actions, tick order, boundaries, progression, simultaneous outcomes and restart.
+## Core loop and physics
 
-## Acceptance
+The game is a deterministic 60 Hz (`16.666... ms` fixed tick) endless vertical climber inside solid left/right tower walls (`[0, viewport.width]`).
 
-- [ ] Record approved behavior and a boundary case.
-- [ ] Link the milestone issue and verification evidence.
+### Player actions
+
+| Action                          | State transition                                                                                                                                                                                                                                    | Observable result                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Move Left / Right               | Applies horizontal acceleration with air control and friction; clamps position to `[0, viewport.width - player.width]`.                                                                                                                             | Player moves horizontally and stops cleanly against solid tower walls without wrapping. |
+| Jump (fresh press)              | Allowed when grounded, within coyote time (**Proposed default:** `100 ms` / 6 ticks after leaving a ledge), or when buffered (**Proposed default:** `100 ms` / 6 ticks before landing). Sets upward launch velocity and clears coyote/buffer flags. | Player launches upward immediately and visibly leaves the platform.                     |
+| Jump release (variable height)  | If jump is released while ascending (`vy < 0`), scales upward velocity down (**Proposed default:** `vy *= 0.5`).                                                                                                                                    | Short tap yields a low hop; full hold yields maximum jump height.                       |
+| Fast-fall (held while airborne) | Increases downward acceleration and terminal fall speed (**Proposed default:** `1.8×` gravity while descending or held in midair).                                                                                                                  | Player drops briskly for tighter landings and decisive enemy stomps.                    |
+| Restart                         | Resets RNG seed (or advances run seed), player, platforms, enemies, camera, and score; clears input buffers.                                                                                                                                        | Fresh run starts cleanly at base platform with score `0`.                               |
+
+### Proposed default tuning parameters
+
+All numeric values below are **Proposed defaults** to be tuned during M1–M2 and recorded in [balance review](../docs/balance-review.md):
+
+- Logical viewport: `480×640 px` (portrait, from M0 `src/config.ts`)
+- Vertical block height: `64 px` (`10` blocks per viewport height)
+- Player hitbox: `28×36 px`
+- Gravity: `1800 px/s²`; fast-fall gravity multiplier: `1.8×`
+- Normal jump velocity: `-680 px/s` (peak height ≈ `128 px`, comfortably clearing 2 blocks)
+- Bouncy launch height: `1.6×` normal jump height (velocity ≈ `-860 px/s`, peak ≈ `205 px`)
+- Stomp bounce velocity: `-560 px/s` (or boosted slightly if jump is held)
+- Coyote time: `100 ms` (6 ticks); jump buffer: `100 ms` (6 ticks)
+- Horizontal speed cap: `260 px/s`; air control factor: `0.85`
+- Base camera auto-scroll speed (after first climb): `36 px/s`, ramping linearly/smoothly with altitude to a `150 px/s` cap
+- Stomp top-zone tolerance: `10 px` measured against previous-tick player bottom
+
+## Platforms
+
+All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: players pass upward through them and land only while descending (`vy >= 0`) with previous-tick feet at or above the platform top (`prevBottom <= platform.top + landingTolerance`).
+
+- **Normal:** Safe solid ledge. Landing grounds the player, zeroes downward velocity, and refreshes jump availability.
+- **Bouncy:** Landing from above immediately launches the player upward at boosted velocity without requiring a jump press, resetting coyote time and jump buffer.
+- **Dangerous:** Always-lethal spike platform. Any overlap with the player hitbox triggers instant 1-hit defeat (`playerDied`).
+
+### Procedural generator reachability invariant
+
+The seeded `PlatformGenerator` must guarantee **zero softlocks** on every generated vertical tier:
+
+1. Every climbing tier within the maximum normal vertical jump step contains at least one reachable safe platform (**Normal** or **Bouncy**) within the horizontal reach envelope of the preceding safe platform(s).
+2. **Dangerous** platforms never occupy the sole reachable path and are generated only beside or offset from a verified safe route.
+3. Initial spawn area (first several tiers) spawns only **Normal** platforms so the player always begins safely with clear visual affordance.
+
+## Patrol enemies
+
+- **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls.
+- **Stomp (defeat enemy + bounce):** If the player overlaps a patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
+- **Side / bottom contact (fatal):** Any other overlap triggers instant 1-hit defeat (`playerDied`).
+
+## Rising auto-scroll camera
+
+- Camera starts anchored on the starting base platform so the player can orient before jumping.
+- Auto-scroll begins once the player completes their first jump/climb above the start ledge (**Approved** pacing pressure; trigger threshold **Proposed default:** first takeoff or climbing `>= 1` block).
+- Camera rises at a minimum speed that ramps with peak altitude (**Proposed default:** `36 px/s` base → `150 px/s` cap).
+- Whenever the player ascends above the upper camera follow threshold (**Proposed default:** `42%` from viewport top), the camera smoothly tracks upward to preserve forward sightline above the player.
+- Falling below `cameraBottom` triggers instant 1-hit defeat (`playerDied`).
+
+## Fixed-tick phase order
+
+`TickScheduler` emits ordered phases through `EventLoop` (synchronous FIFO reaction draining before each next phase):
+
+1. `input` — snapshot buffered actions, cancel opposing left/right intents, consume pause/restart triggers
+2. `move` — update player kinematics, clamp to solid tower walls, advance patrol enemies
+3. `camera` — apply auto-scroll and upper-threshold tracking
+4. `spawn` — generate upcoming seeded tiers above `cameraTop` and cull expired entities below `cameraBottom`
+5. `collide` — central `CollisionResolver` gathers candidate platform, enemy, and boundary contacts
+6. `resolve` — emit fact events (`landed`, `bounced`, `stomped`, `playerDied`) in deterministic priority order
+7. `score` — advance peak block score (`+1` per new block higher)
+8. `render` — emit presentation snapshots to `GameRenderer` (once per frame after all catch-up ticks)
+
+## Competing outcomes and boundary rules
+
+- **Simultaneous stomp vs. hurt (same tick):** Descending stomp-zone check runs before hurt check; a valid stomp defeats the enemy and bounces the player safely.
+- **Simultaneous `moveLeft` + `moveRight`:** Net horizontal intent cancels to `0`.
+- **Landing on Bouncy on same tick as bottom-edge scroll check:** Platform landing/launch resolves before the bottom-edge fall-off check if `player.bottom <= cameraBottom` at collision time.
+- **Wall contact during jump or bounce:** Horizontal position clamps cleanly to `[0, viewport.width - player.width]` and horizontal velocity zeroes without interrupting upward climb.
+- **Multiple enemies/spikes overlapped on one tick:** Deterministic evaluation order (stomp check before lethal contact check, or lethal wins if any non-stomped hazard overlaps in the same tick; **Proposed default:** any simultaneous **Dangerous** spike contact overrides a stomp on the same tick).
+- **Restart:** Resets RNG, entities, camera, score, and clears all held/buffered inputs; holding `W`/`Space` across death must not immediately skip Game Over or auto-jump on restart.
+
+## Test layers and acceptance
+
+- **Unit tests:** Kinematics (coyote time, jump buffer, variable height, fast-fall), solid-wall clamping, one-way landing, Bouncy launch, Dangerous defeat, patrol reversal, stomp vs. hurt tie-breaking, and generator reachability invariant across 100+ seeds.
+- **Integration tests (`tests/helpers/pilot.ts`):** Seeded fixed-tick replays verifying deterministic scores, camera ramping, and restart cleanliness.
+- **Normal-play acceptance test (Playwright):** Climb multiple Normal platforms using `WASD`/Arrow keys, verify solid walls clamp movement, fall off rising camera bottom to reach Game Over, and restart cleanly.
+- **Assisted fixtures (`browser-test` mode only):** Deterministic static layouts for Bouncy launch, Dangerous spike defeat, and enemy stomp + bounce. Production builds must ignore fixture flags.
+
+## Cross-links
+
+- [Product requirements](000-product-requirements.md)
+- [Input controls](004-input-controls.md)
+- [Scoring](006-scoring.md)
+- [Architecture](007-architecture.md)
+- [Testing](008-testing.md)
+
+## Acceptance checklist
+
+- [x] Record player actions, platform types, enemies, camera, phase order, and competing-outcome rules.
+- [x] Label all unconfirmed numeric tuning values as **Proposed default**.
+- [ ] Verify unit, integration, normal-play, and assisted fixture tests during M1–M2.
+
+## Issue-sized tasks
+
+1. **M1a:** Implement `Player` physics (move, wall clamp, jump, coyote, buffer, variable height, fast-fall) and unit tests.
+2. **M1b:** Implement seeded `PlatformGenerator` (Normal only initially), `CameraState`, and fall-off defeat.
+3. **M1c:** Wire `ScoreTracker`, `CollisionResolver`, and restart flow into `EventLoop` / `TickScheduler`.
+4. **M2a:** Add **Bouncy** and **Dangerous** platforms and generator reachability invariant tests across seeds.
+5. **M2b:** Add patrol enemies, stomp vs. side-hit tie-breaking, and altitude scroll speed ramping.

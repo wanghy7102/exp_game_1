@@ -1,10 +1,70 @@
 # Visual Design
 
-Proposed
+Status: **Approved** (palette, dimensions, and art style details labeled **Proposed default**). Tracking issue: [#3](https://github.com/wanghy7102/exp_game_1/issues/3).
 
-Record logical dimensions, responsive scaling, layers, contrast and reduced motion.
+## Logical dimensions and responsive scaling
 
-## Acceptance
+- **Logical viewport:** `480×640` portrait (**Proposed default**, kept from M0 [src/config.ts](../src/config.ts)).
+- **Vertical block grid:** `64 px` per block row (**Proposed default**, `10` blocks visible vertically) with subtle horizontal altitude markers/labels every block (or major milestone ticks every `5`/`10` blocks) so every `+1` block score increase reads visually in world space.
+- **Responsive scaling:** `Viewport.ts` preserves aspect ratio across desktop and mobile viewports with crisp pixel/geometric rendering, reserving safe-area space for HUD and mobile touch buttons without obscuring the player's climb.
 
-- [ ] Record approved behavior and a boundary case.
-- [ ] Link the milestone issue and verification evidence.
+## Render layer order (back to front)
+
+1. Tower background and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
+2. Subtle vertical block/altitude markers
+3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
+4. Patrol enemies
+5. Player character (with clear landing/jump/fast-fall silhouette)
+6. Transient effects and particles (skipped/toned down under reduced motion)
+7. In-game HUD (block score, best score, pause, mute) and on-screen touch controls (touch/mobile)
+8. Accessible modal/screen overlays (`title`, `paused`, `gameover`)
+
+## Contrast and non-color signifiers
+
+Every interactive object must be recognizable by **shape/silhouette and iconography**, never by color alone:
+
+- **Normal platform:** Flat solid ledge with subtle cap bevel.
+- **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
+- **Dangerous platform:** Sharp upward spikes and diagonal hazard stripes along the top surface.
+- **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
+- **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
+- **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).
+
+**Proposed default visual direction:** Original crisp pixel/geometric arcade style with strong figure-ground contrast (dark slate tower interior, bright neutral ledges, vivid teal/mint player, amber/spring-green bouncy pad, high-contrast red/orange spiked hazard). Final art and color palette provenance will be recorded in [art direction](../docs/art-direction.md) during M4.
+
+## Reduced motion
+
+- Defaults to OS `prefers-reduced-motion` via `Preferences` and `Viewport.ts`.
+- User-toggleable in HUD/pause/title settings.
+- When active: disables screen shake, full-screen flashes, and non-essential burst particles, while keeping crisp platform states, spike silhouettes, and instant position/score updates fully legible.
+
+## Boundary and failure cases
+
+- Narrow mobile portrait screen (`360×640` CSS px) or short landscape window: canvas scales cleanly inside the viewport without horizontal overflow or overlapping controls covering the playable center column.
+- Reduced-motion toggled mid-run: active particles/shake stop cleanly without affecting physics state.
+- Very high block counts (`1000+` blocks): HUD score counter stays aligned without overflowing or colliding with pause/mute controls.
+
+## Test layers and acceptance
+
+- **Unit tests:** `Viewport.ts` scaling and `Preferences` OS reduced-motion detection.
+- **Browser / visual tests (Playwright):** Scope canvas captures to deterministic regions (full color/shape verification), verify mobile viewport layout without overflow, verify reduced-motion mode suppresses shake/flashes, and review diffs manually before updating snapshots in `tests/visual/`.
+- **Manual polish check:** Inspect assets at actual play size and speed during M4/M9.
+
+## Cross-links
+
+- [Product requirements](000-product-requirements.md)
+- [UI navigation](005-ui-navigation.md)
+- [Art direction](../docs/art-direction.md)
+- [Testing](008-testing.md)
+
+## Acceptance checklist
+
+- [x] Record logical dimensions, block grid, layer order, non-color signifiers, and reduced motion.
+- [ ] Create original sprites/tiles and record asset provenance in `docs/art-direction.md` (M4).
+- [ ] Verify desktop, mobile, and reduced-motion visual baselines (M4/M9).
+
+## Issue-sized tasks
+
+1. **M4a:** Design original pixel/geometric sprites and silhouettes for player, Normal/Bouncy/Dangerous platforms, patrol enemy, and tower walls.
+2. **M4b:** Add block altitude markers, bottom danger edge cue, and reduced-motion visual fallbacks.
+3. **M4c:** Record asset provenance in `docs/art-direction.md` and capture scoped visual baselines.
