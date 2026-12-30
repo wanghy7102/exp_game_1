@@ -29,12 +29,19 @@ export const palette = {
   playerTuft: 0xb7fff4,
   playerDead: 0x7e8f9e,
   playerEye: 0x081321,
+  checkpointFill: 0x2b5070,
+  checkpointShadow: 0x193148,
+  checkpointCap: 0xffd166,
+  flagPole: 0xdbe9f7,
+  flagInactive: 0x5c85b8,
+  flagActive: 0x62f5a9,
   dangerBand: 0x4d1720,
   dangerLine: 0xff6b6b,
   dust: 0xb7cde4,
 } as const;
 
 export const spikeHeightPx = 9;
+export const checkpointFlagHeightPx = 32;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
 const brickHeightPx = 20;
@@ -228,6 +235,60 @@ export function drawWalls(g: Phaser.GameObjects.Graphics, cameraTop: number) {
   g.fillStyle(palette.wallEdge)
     .fillRect(wallWidthPx - 1, 0, 1, height)
     .fillRect(width - wallWidthPx, 0, 1, height);
+}
+
+/** Draw the centered checkpoint flagpole and pennant above a checkpoint deck. */
+function drawCheckpointFlag(
+  g: Phaser.GameObjects.Graphics,
+  poleX: number,
+  deckY: number,
+  activated: boolean,
+) {
+  const poleTop = deckY - checkpointFlagHeightPx;
+  g.fillStyle(palette.flagPole).fillRect(
+    poleX - 1,
+    poleTop,
+    3,
+    checkpointFlagHeightPx,
+  );
+  const flagColor = activated ? palette.flagActive : palette.flagInactive;
+  g.fillStyle(flagColor).fillTriangle(
+    poleX + 2,
+    poleTop,
+    poleX + 20,
+    poleTop + 7,
+    poleX + 2,
+    poleTop + 14,
+  );
+  g.fillStyle(palette.checkpointCap).fillRect(poleX - 2, poleTop - 2, 5, 4);
+}
+
+/** Draw a full-width Checkpoint deck with a centered flagpole on top. */
+export function drawCheckpointPlatform(
+  g: Phaser.GameObjects.Graphics,
+  p: Platform,
+  x: number,
+  y: number,
+  activated: boolean,
+) {
+  g.fillStyle(palette.checkpointShadow).fillRect(
+    x,
+    y + 4,
+    p.width,
+    p.height - 4,
+  );
+  g.fillStyle(palette.checkpointFill).fillRect(x, y, p.width, p.height - 3);
+  g.fillStyle(activated ? palette.flagActive : palette.checkpointCap).fillRect(
+    x,
+    y,
+    p.width,
+    4,
+  );
+  g.lineStyle(1, palette.checkpointShadow);
+  for (let o = 32; o < p.width; o += 32) {
+    g.lineBetween(x + o, y + 4, x + o, y + p.height);
+  }
+  drawCheckpointFlag(g, x + Math.round(p.width / 2), y, activated);
 }
 
 /** Draw the bottom danger band once the camera has climbed above the starting floor. */

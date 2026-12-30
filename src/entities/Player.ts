@@ -1,4 +1,5 @@
 import {
+  blockHeightPx,
   fixedStepSeconds,
   maxPlayerX,
   minPlayerX,
@@ -53,7 +54,7 @@ export class Player {
   /** Subscribe to simulation lifecycle, input, movement, resolution, and render. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", () => this.reset()),
+      loop.on("restart", ({ startBlock }) => this.reset(startBlock ?? 0)),
       loop.on("inputState", (snapshot) => this.applyInput(snapshot)),
       loop.on("move", () => this.step(loop)),
       loop.on("playerLanded", ({ platformTop }) =>
@@ -70,10 +71,10 @@ export class Player {
     ]);
   }
 
-  /** Reset player state centered on the starting base floor. */
-  private reset() {
+  /** Reset player state centered on the starting floor or checkpoint platform. */
+  private reset(startBlock: number) {
     this.x = (viewport.width - playerBounds.width) / 2;
-    this.y = startBaselineY - playerBounds.height;
+    this.y = startBaselineY - startBlock * blockHeightPx - playerBounds.height;
     this.prevY = this.y;
     this.vx = 0;
     this.vy = 0;
@@ -81,7 +82,7 @@ export class Player {
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = false;
-    this.hasClimbed = false;
+    this.hasClimbed = startBlock > 0;
     this.alive = true;
     this.input = emptyInput;
   }

@@ -10,7 +10,9 @@ import {
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Enemy, Events, Platform } from "../events/types";
 import {
+  checkpointFlagHeightPx,
   drawBouncyPlatform,
+  drawCheckpointPlatform,
   drawDangerEdge,
   drawDangerousPlatform,
   drawEnemies,
@@ -19,7 +21,6 @@ import {
   drawPlayer,
   drawWalls,
   palette,
-  spikeHeightPx,
   type PlayerFrame,
 } from "./DrawPrimitives";
 import { VisualEffects } from "./Effects";
@@ -34,6 +35,7 @@ const labelPoolSize = 4;
  */
 export class GameRenderer {
   private cameraTop = 0;
+  private checkpointBlock = 0;
   private platforms: readonly Platform[] = [];
   private enemies: readonly Enemy[] = [];
   private readonly effects = new VisualEffects();
@@ -61,36 +63,39 @@ export class GameRenderer {
   /** Connect motion preferences and gameplay fact events to VisualEffects. */
   private subscribeEffects(loop: EventLoop<Events>) {
     const fx = this.effects;
-    const onJump = (x: number, y: number) =>
-      fx.burst(
-        x + playerBounds.width / 2,
-        y + playerBounds.height,
-        palette.dust,
-        4,
-        70,
-      );
-    const onBounce = (id: number, top: number) => {
-      fx.triggerBounce(id);
-      fx.burst(this.lastPlayerCenterX, top, palette.bouncyCap, 6, 95);
-    };
-    const onStomp = (top: number) => {
-      fx.shake(4, 7);
-      fx.burst(this.lastPlayerCenterX, top, palette.enemyCrown, 7, 110);
-    };
     return combineUnsubscribes([
       loop.on("motionPreference", ({ reduced }) =>
         fx.setReducedMotion(reduced),
       ),
-      loop.on("restart", () => fx.reset()),
+      loop.on("restart", ({ startBlock }) => {
+        this.checkpointBlock = startBlock ?? 0;
+        fx.reset();
+      }),
+      loop.on("checkpointReached", ({ block, y }) => {
+        this.checkpointBlock = block;
+        fx.burst(viewport.width / 2, y - 16, palette.checkpointCap, 12, 130);
+      }),
       loop.on("advance", () => fx.step(fixedStepSeconds)),
       loop.on("playerMoved", ({ x, width }) => {
         this.lastPlayerCenterX = x + width / 2;
       }),
-      loop.on("playerJumped", ({ x, y }) => onJump(x, y)),
-      loop.on("playerBounced", ({ platformId, platformTop }) =>
-        onBounce(platformId, platformTop),
+      loop.on("playerJumped", ({ x, y }) =>
+        fx.burst(
+          x + playerBounds.width / 2,
+          y + playerBounds.height,
+          palette.dust,
+          4,
+          70,
+        ),
       ),
-      loop.on("enemyStomped", ({ enemyTop }) => onStomp(enemyTop)),
+      loop.on("playerBounced", ({ platformId, platformTop }) => {
+        fx.triggerBounce(platformId);
+        fx.burst(this.lastPlayerCenterX, platformTop, palette.bouncyCap, 6, 95);
+      }),
+      loop.on("enemyStomped", ({ enemyTop }) => {
+        fx.shake(4, 7);
+        fx.burst(this.lastPlayerCenterX, enemyTop, palette.enemyCrown, 7, 110);
+      }),
       loop.on("playerDied", () => fx.reset()),
     ]);
   }
@@ -199,12 +204,21 @@ export class GameRenderer {
     for (const platform of this.platforms) {
       const screenY = Math.round(platform.y - this.cameraTop) + sy;
       if (
-        screenY + platform.height < -spikeHeightPx ||
-        screenY - spikeHeightPx > viewport.height
+        screenY + platform.height < -(checkpointFlagHeightPx + 2) ||
+        screenY - (checkpointFlagHeightPx + 2) > viewport.height
       )
         continue;
       const x = platform.x + sx;
-      if (platform.kind === "bouncy")
+      if (platform.kind === "checkpoint") {
+        const block = Math.round((startBaselineY - platform.y) / blockHeightPx);
+        drawCheckpointPlatform(
+          graphics,
+          platform,
+          x,
+          screenY,
+          block <= this.checkpointBlock,
+        );
+      } else if (platform.kind === "bouncy")
         drawBouncyPlatform(
           graphics,
           platform,

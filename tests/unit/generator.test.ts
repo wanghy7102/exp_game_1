@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  checkpointIntervalBlocks,
   platformDefaults,
   playableMaxX,
   playableMinX,
@@ -93,7 +94,11 @@ describe("PlatformGenerator", () => {
         const curr = safe[i];
         if (!prev || !curr) throw new Error("Expected consecutive safe tiers");
         expect(prev.y - curr.y).toBe(blockHeightPx);
-        if (i >= 2) {
+        if (
+          i >= 2 &&
+          curr.kind !== "checkpoint" &&
+          prev.kind !== "checkpoint"
+        ) {
           const prevCenter = prev.x + prev.width / 2;
           const currCenter = curr.x + curr.width / 2;
           // +1 px tolerance accounts for Math.round() on platform x positions.
@@ -192,5 +197,61 @@ describe("PlatformGenerator", () => {
     const afterRestart = { platforms, enemies };
     const fresh = generateForSeed(7, 0);
     expect(afterRestart).toEqual(fresh);
+  });
+
+  it("places full-width checkpoint platforms every 50 blocks with zero hazards or enemies, and matches startBlock respawn", () => {
+    const fullTop = -checkpointIntervalBlocks * 2 * blockHeightPx - 320;
+    const { platforms, enemies } = generateForSeed(77, fullTop);
+    for (const block of [
+      checkpointIntervalBlocks,
+      checkpointIntervalBlocks * 2,
+    ]) {
+      const y = startBaselineY - block * blockHeightPx;
+      const tierPlatforms = platforms.filter((p) => p.y === y);
+      expect(tierPlatforms).toEqual([
+        expect.objectContaining({
+          x: playableMinX,
+          y,
+          width: playableMaxX - playableMinX,
+          kind: "checkpoint",
+        }),
+      ]);
+      expect(enemies.filter((e) => e.y + e.height === y)).toHaveLength(0);
+    }
+
+    // Restarting at block 50 preserves the exact platforms above block 50.
+    const loop = new EventLoop<Events>();
+    new PlatformGenerator().connect(loop);
+    let respawnPlatforms: Platform[] = [];
+    loop.on("platformsReset", (e) => {
+      respawnPlatforms = [...e.platforms];
+    });
+    loop.emit({
+      type: "restart",
+      seed: 77,
+      startBlock: checkpointIntervalBlocks,
+    });
+    const checkpointY =
+      startBaselineY - checkpointIntervalBlocks * blockHeightPx;
+    expect(respawnPlatforms[0]).toEqual(
+      expect.objectContaining({
+        x: playableMinX,
+        y: checkpointY,
+        width: playableMaxX - playableMinX,
+        kind: "checkpoint",
+      }),
+    );
+    const fullAbove = platforms
+      .filter(
+        (p) => p.y <= checkpointY && p.y >= (respawnPlatforms.at(-1)?.y ?? 0),
+      )
+      .map(({ x, y, width, kind }) => ({ x, y, width, kind }));
+    const respawnAbove = respawnPlatforms.map(({ x, y, width, kind }) => ({
+      x,
+      y,
+      width,
+      kind,
+    }));
+    expect(respawnAbove).toEqual(fullAbove);
   });
 });

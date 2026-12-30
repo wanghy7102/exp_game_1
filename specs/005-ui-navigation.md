@@ -6,12 +6,12 @@ Status: **Approved** (panel copy and layout details labeled **Proposed default**
 
 `ScreenManager` (`src/ui/ScreenManager.ts`) manages one active panel at a time, clears buffered inputs once on each real transition, and moves focus to the newly shown panel (`tabIndex = -1`):
 
-| Screen     | Controls & content                                                                                                                                                        | Transitions                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `title`    | Game title, concise control hint (`WASD` / Arrows / Touch), `Play` button, `Mute` & `Reduced Motion` toggles, local best score (**Proposed default:** displayed if `> 0`) | `Play` → `playing`                                                                   |
-| `playing`  | Minimal HUD (block score, best score, `Pause` button, `Mute` toggle) + on-screen touch controls on touch viewports                                                        | `Pause`/`P`/`Esc`/window blur → `paused`; fatal loss → `gameover`                    |
-| `paused`   | `Resume` button, `Restart` button, `Mute` & `Reduced Motion` toggles, `Title` button                                                                                      | `Resume`/`P`/`Esc` → `playing`; `Restart` → `playing` (fresh run); `Title` → `title` |
-| `gameover` | Final block score (`aria-live="polite"`), best score / new-best indicator, optional local top-5 list (**Proposed default**), `Restart` button, `Title` button             | `Restart` → `playing` (fresh run); `Title` → `title`                                 |
+| Screen     | Controls & content                                                                                                                                                                                                     | Transitions                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `title`    | Game title, concise control hint (`WASD` / Arrows / Touch), `Play` button, `Mute` & `Reduced Motion` toggles, local best score (**Proposed default:** displayed if `> 0`)                                              | `Play` → `playing`                                                                                |
+| `playing`  | Minimal HUD (block score, best score, active `CP: N` badge when a 50-block checkpoint is reached, `Pause` button, `Mute` toggle) + on-screen touch controls on touch viewports                                         | `Pause`/`P`/`Esc`/window blur → `paused`; fatal loss → `gameover`                                 |
+| `paused`   | `Resume` button, `Restart` button, `Mute` & `Reduced Motion` toggles, `Title` button                                                                                                                                   | `Resume`/`P`/`Esc` → `playing`; `Restart` → `playing` (fresh run); `Title` → `title`              |
+| `gameover` | Final block score (`aria-live="polite"`), best score / new-best indicator, optional local top-5 list (**Proposed default**), `Continue (Block N)` button when a checkpoint is active, `Restart` button, `Title` button | `Continue` → `playing` (checkpoint respawn); `Restart` → `playing` (fresh run); `Title` → `title` |
 
 ## HUD layout and sightline
 
@@ -23,7 +23,7 @@ Status: **Approved** (panel copy and layout details labeled **Proposed default**
 
 - Use semantic HTML landmarks (`main`, labeled controls, `aria-label` on icon/touch buttons).
 - Visible high-contrast focus outlines for keyboard navigation on all panel and HUD buttons.
-- Logical tab order: primary action first (`Play` / `Resume` / `Restart`), then secondary (`Title`), then toggles (`Mute`, `Reduced Motion`).
+- Logical tab order: primary action first (`Play` / `Resume` / `Continue (Block N)` when a checkpoint is active / `Restart`), then secondary (`Restart` when continuing / `Title`), then toggles (`Mute`, `Reduced Motion`). Pressing `Enter` on Game Over triggers `Continue (Block N)` when a checkpoint is active, otherwise fresh `Restart`.
 - Final score updates use `aria-live="polite"` on `gameover` without spamming screen readers on every block tick during `playing`.
 - Never auto-resume from `paused` when regaining browser focus.
 

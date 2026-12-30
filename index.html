@@ -224,6 +224,9 @@
             <div class="score-badge best">
               Best: <span id="hud-best">0</span>
             </div>
+            <div id="hud-checkpoint" class="score-badge best" hidden>
+              CP: <span id="hud-checkpoint-value">0</span>
+            </div>
           </div>
           <div class="hud-actions">
             <button
@@ -341,6 +344,9 @@
             aria-label="Top scores"
           ></ol>
           <div class="actions">
+            <button id="btn-checkpoint-gameover" type="button" hidden>
+              Continue (Block 50)
+            </button>
             <button id="btn-restart-gameover" type="button">Restart</button>
             <button id="btn-title-gameover" class="secondary" type="button">
               Title

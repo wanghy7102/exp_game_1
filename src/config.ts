@@ -8,6 +8,9 @@ export const fixedStepSeconds = 1 / ticksPerSecond;
 /** Vertical distance in pixels representing one scored climbing block. */
 export const blockHeightPx = 64;
 
+/** Vertical interval in blocks between full-width checkpoint platforms. */
+export const checkpointIntervalBlocks = 50;
+
 /** World Y coordinate of the starting base floor top (Y increases downward). */
 export const startBaselineY = 560;
 

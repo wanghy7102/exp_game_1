@@ -298,4 +298,52 @@ describe("Climber core loop", () => {
     loop.emit({ type: "score" });
     expect(score).toBe(1);
   });
+
+  it("emits checkpointReached every 50 blocks and respawns on top of the checkpoint platform", () => {
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let score = 0;
+    const checkpoints: Events["checkpointReached"][] = [];
+    let player: Events["renderPlayer"] | undefined;
+    let camera: Events["renderCamera"] | undefined;
+    let platforms: readonly Platform[] = [];
+    loop.on("scoreUpdated", (e) => {
+      score = e.score;
+    });
+    loop.on("checkpointReached", (e) => checkpoints.push(e));
+    loop.on("renderPlayer", (e) => {
+      player = e;
+    });
+    loop.on("renderCamera", (e) => {
+      camera = e;
+    });
+    loop.on("renderPlatforms", (e) => {
+      platforms = e.platforms;
+    });
+
+    loop.emit({ type: "restart", seed: 42 });
+    const cpY = startBaselineY - 50 * blockHeightPx;
+    loop.emit({
+      type: "playerSettled",
+      x: 100,
+      y: cpY - playerBounds.height,
+      height: playerBounds.height,
+      vy: 0,
+      grounded: true,
+      alive: true,
+    });
+    loop.emit({ type: "score" });
+    expect(score).toBe(50);
+    expect(checkpoints).toEqual([
+      { type: "checkpointReached", block: 50, y: cpY },
+    ]);
+
+    loop.emit({ type: "restart", seed: 42, startBlock: 50 });
+    loop.emitPhases({ type: "render" });
+    expect(score).toBe(50);
+    expect(player?.y).toBe(cpY - playerBounds.height);
+    expect(camera?.top).toBe(-50 * blockHeightPx);
+    expect(platforms[0]?.kind).toBe("checkpoint");
+    expect(platforms[0]?.y).toBe(cpY);
+  });
 });
