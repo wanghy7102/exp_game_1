@@ -23,6 +23,7 @@ const bouncyUnlockTier = 2;
 const dangerousUnlockTier = 3;
 const enemyUnlockTier = 5;
 const bouncyChance = 0.18;
+const longNormalChance = 0.32;
 const dangerousChance = 0.28;
 const enemyChance = 0.18;
 
@@ -179,25 +180,27 @@ export class PlatformGenerator {
   }
 
   /** Return true if a horizontal span overlaps any active bouncy launch column below. */
-  private overlapsRecentBouncy(
-    x: number,
-    width: number,
-    tierIndex: number,
-  ): boolean {
-    return this.activeBouncyBelow(tierIndex).some(
-      (b) =>
-        x < b.x + b.width + bouncyColumnMarginPx &&
-        x + width > b.x - bouncyColumnMarginPx,
+  private overlapsRecentBouncy(x: number, w: number, tier: number): boolean {
+    const margin = bouncyColumnMarginPx;
+    return this.activeBouncyBelow(tier).some(
+      (b) => x < b.x + b.width + margin && x + w > b.x - margin,
     );
+  }
+
+  /** Choose width for a safe platform (varying Normal ledges between standard and long). */
+  private pickPlatformWidth(kind: "normal" | "bouncy"): number {
+    if (kind === "bouncy") return platformDefaults.bouncyWidth;
+    if (this.rng() >= longNormalChance) return platformDefaults.normalWidth;
+    const min = platformDefaults.longNormalMinWidth;
+    const span = platformDefaults.longNormalMaxWidth - min;
+    return Math.round(min + this.rng() * span);
   }
 
   /** Create one guaranteed reachable safe platform (Normal or Bouncy). */
   private createSafePlatform(tierIndex: number, y: number): Platform {
     const bouncy = tierIndex >= bouncyUnlockTier && this.rng() < bouncyChance;
     const kind = bouncy ? "bouncy" : "normal";
-    const width = bouncy
-      ? platformDefaults.bouncyWidth
-      : platformDefaults.normalWidth;
+    const width = this.pickPlatformWidth(kind);
     const halfWidth = width / 2;
     const minCenterX = playableMinX + halfWidth;
     const maxCenterX = playableMaxX - halfWidth;
