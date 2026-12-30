@@ -1,13 +1,66 @@
 {
   "title": "exp-game-1",
-  "summary": "",
-  "description": "",
-  "controls": "",
-  "devices": "",
-  "tags": [],
-  "credits": "",
-  "disclosure": "",
+  "summary": "A crisp, deterministic 2D vertical tower climber with peak-following camera, spring pads, spike hazards, and stompable patrol enemies.",
+  "description": "Climb an endless procedurally generated tower inside solid brick walls. Jump across standard and extended stone ledges, launch off springy Bouncy pads (guaranteed clear of spikes and enemies overhead), dodge Dangerous spike platforms, stomp patrolling enemies from above for bonus bounce, and activate full-width Checkpoint decks with flagpoles every 50 blocks.\n\nThe camera follows strictly upward at your peak height—never auto-scrolling—so you can pause on any safe ledge to read the next jump. Runs are deterministic 60 Hz simulations with coyote time, jump buffering, variable jump height, fast-fall, checkpoint continue, local top-5 high scores, sound/motion toggles, and full desktop keyboard plus mobile touch controls.",
+  "controls": "Desktop keyboard: A/D or Left/Right to move, W/Up/Space to jump (tap for a low hop, hold for full height), S/Down to fast-fall, P or Esc to pause, Enter to start, continue from checkpoint, or restart.\nMobile touch: On-screen controls (56×56 px multi-touch buttons) auto-enable on touch devices and can be toggled manually from the Title screen.",
+  "devices": "Desktop browsers (keyboard + pointer) and mobile touch browsers (tested at 390×844 via Chromium touch emulation; physical iOS/Android hardware verification pending).",
+  "tags": [
+    "platformer",
+    "vertical-climber",
+    "pixel-art",
+    "arcade",
+    "phaser",
+    "singleplayer",
+    "endless",
+    "html5"
+  ],
+  "credits": "Game design, programming, procedural graphics, and synthesized PCM audio created for exp-game-1 (private repository; unlicensed, all rights reserved). Built with Phaser 3, TypeScript, and Vite.",
+  "disclosure": "Code, documentation, procedural rendering routines, procedural PCM WAV synth cues, and cover artwork (cover.png) were produced with an AI coding assistant under the project owner's direction.",
   "width": 720,
   "height": 800,
-  "scenes": []
+  "scenes": [
+    {
+      "name": "Title screen",
+      "actions": [{ "ms": 200 }]
+    },
+    {
+      "name": "Opening climb",
+      "actions": [
+        { "key": "Enter", "ms": 80 },
+        { "ms": 150 },
+        { "key": "KeyW", "ms": 380 }
+      ]
+    },
+    {
+      "name": "Mid-air jump right",
+      "actions": [
+        { "key": "Enter", "ms": 80 },
+        { "key": "KeyD", "ms": 120 },
+        { "key": "KeyW", "ms": 300 },
+        { "key": "KeyD", "ms": 260 },
+        { "key": "KeyW", "ms": 220 }
+      ]
+    },
+    {
+      "name": "Left wall maneuver",
+      "actions": [
+        { "key": "Enter", "ms": 80 },
+        { "key": "KeyW", "ms": 360 },
+        { "key": "KeyA", "ms": 480 },
+        { "key": "KeyW", "ms": 480 },
+        { "key": "KeyA", "ms": 220 },
+        { "ms": 600 }
+      ]
+    },
+    {
+      "name": "Pause menu overlay",
+      "actions": [
+        { "key": "Enter", "ms": 80 },
+        { "key": "KeyW", "ms": 360 },
+        { "key": "KeyD", "ms": 240 },
+        { "key": "KeyP", "ms": 80 },
+        { "ms": 200 }
+      ]
+    }
+  ]
 }
