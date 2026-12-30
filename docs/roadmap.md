@@ -72,12 +72,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M7 — Automated play (Seeded normal-play replays)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [008](../specs/008-testing.md), [balance review](balance-review.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#17](https://github.com/wanghy7102/exp_game_1/issues/17), [008](../specs/008-testing.md), [balance review](balance-review.md)
 - **Depends on:** M6
-- **Scope:** Fixed-tick automated climber attempts in `tests/helpers/pilot.ts` running under normal rules across multiple seeds, measuring peak block score, survival duration, stomps, and zero-softlock invariant. Document assisted rehearsals separately from normal play.
-- **Tests:** Deterministic seeded integration suite with measured timeout budgets.
-- **Risks:** Bot failing to represent human timing on fast-fall stomps.
+- **Scope:** Implemented 5 reproducible normal-play policies (`passive`, `beginner`, `average`, `expert`, `recovery`) across seeds `1..10` in `tests/integration/pilot.test.ts` tracking score, bounces, stomps, and death reasons (`fall`/`spike`/`enemy`), with assisted fixture rehearsals separated and per-test timeout budgets.
+- **Tests:** Deterministic seeded integration suite (`vitest run tests/integration/pilot.test.ts`).
+- **Risks:** Bot steering simplifies human micro-adjustments around late-tier patrol enemies.
 
 ### M8 — Balance (Difficulty ramp & strategy comparison)
 
