@@ -1,12 +1,22 @@
 # Candidate record
 
-- Build, version, commit, branch, date and reviewer
-- Advertised devices, controls and unsupported configurations
-- Fresh install, local check and remote check links for this commit
-- ZIP path, SHA-256, root index and relative assets
-- Extracted build results at / and /games/**SLUG**/
-- Input, audio, pause, reload, save recovery and teardown results
-- Normal-play outcome, balance report and assisted coverage
-- Visual review, asset rights and disclosure review
-- Open issues, skipped tests, owner release decision and publication scope
-- Draft artifact verification and final links when available
+- **Status:** Draft populated during M10 live play (final release-candidate audit scheduled in M11; unpublished — no release tag pushed and no external upload performed pending owner authorization).
+- **Build, version, commit, branch, date and reviewer:** `exp-game-1` `v0.1.0`, branch `codex/23-m10-live-play` (based on `main` `d08296f`), live-played against the rebuilt post-bouncy-clearance `dist/` bundle, 2026-12-29, autonomous execution + independent code review.
+- **Advertised devices, controls and unsupported configurations:**
+  - Desktop browsers with keyboard (`WASD`, Arrow keys, `Space` jump alias, `S`/`ArrowDown` fast-fall, `P`/`Escape` pause, `Enter` fresh start/restart) and pointer UI.
+  - Mobile touch browsers (`390×844` verified via Chromium touch emulation; `56×56 px` `touch-action: none` buttons with multi-touch `pointerId`).
+  - Unsupported / unverified hardware: physical iOS/Android phones, physical tablet viewports, real mobile browser dynamic chrome, and physical speaker/headphone audio clipping mix.
+- **Fresh install, local check and remote check links for this commit:** Completed in M11.
+- **ZIP path, SHA-256, root index and relative assets:** Completed in M11.
+- **Extracted build results at `/` and `/games/exp-game-1/`:** Pending final audit in M11 (`tests/browser/distribution.spec.ts` covers both paths in CI).
+- **Input, audio, pause, reload, save recovery and teardown results (M10 ordinary production build via `vite preview` serving `dist/`):**
+  - Desktop (`960×800`): `probeAbsent = true` (no `window.__GAME_PROBE__`), `titleVisible = true`, `WASD`/`Arrows`/`Space` climb reached `score = 2`, `KeyP` pause + `Mute`/`Motion` toggles + `Escape` resume worked, window `blur` paused and `focus` stayed paused (`stayedPausedOnFocus = true`), reload persisted `Sound: Off` and `Motion: Reduced`, `Title` returned cleanly to `#screen-title`, zero console/page errors.
+  - Mobile emulation (`390×844`, `hasTouch: true`): canvas rendered at `390×520`, all four touch targets measured `56×56 px` (`>= 44 px`), simultaneous multi-touch `Move right` + `Jump` reached `score = 1`, zero console/page errors.
+  - Audio & storage recovery: unit-covered in `tests/unit/audio.test.ts` (3 tests) and `tests/unit/adapters.test.ts` (6 tests); full Vitest suite `47/47` passing.
+  - Owner-requested bouncy-clearance fix (`src/game/PlatformGenerator.ts`, `src/game/FixtureLayouts.ts`, `specs/001-gameplay.md`): Bouncy platforms never sit underneath Dangerous spike platforms or enemy-bearing Normal platforms within `4` tiers (`256 px`) with `playerBounds.width` (`28 px`) horizontal clearance on each side; verified across 100 seeds in `tests/unit/generator.test.ts`, and post-fix production live play re-verified cleanly on both desktop and mobile emulation. (Note: M8 balance tables in [balance-review.md](balance-review.md) predate this PRNG-shifting rule.)
+- **Normal-play outcome, balance report and assisted coverage:** Summarized from M7/M8 in [balance-review.md](balance-review.md); M11 adds final rollup.
+- **Visual review, asset rights and disclosure review:** Recorded in [art-direction.md](art-direction.md); M11 adds final rollup.
+- **Open issues, skipped tests, owner release decision and publication scope:**
+  - Physical mobile touch devices and physical speaker audio mix remain untested (emulated Chromium only).
+  - External itch.io publication and semantic release tagging (`v1.0.0`) remain strictly gated behind owner authorization.
+- **Draft artifact verification and final links when available:** Pending owner review.

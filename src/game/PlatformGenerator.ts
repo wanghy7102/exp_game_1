@@ -5,11 +5,13 @@ import {
   platformDefaults,
   playableMaxX,
   playableMinX,
+  playerBounds,
   startBaselineY,
   viewport,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Enemy, Events, FixtureMode, Platform } from "../events/types";
+import { createFixtureBatch, type GeneratedBatch } from "./FixtureLayouts";
 import { createRng } from "./Rng";
 
 // Derived horizontal jump reach from center is ~198 px at 260 px/s and 64 px climb;
@@ -23,21 +25,54 @@ const enemyUnlockTier = 5;
 const bouncyChance = 0.18;
 const dangerousChance = 0.28;
 const enemyChance = 0.18;
-const dangerousFixtureOffsetY = 56;
-const fixtureEnemySpeedPxPerSec = 0;
-const stompLedgeOffsetX = 12;
-const stompLedgeExtraWidth = 44;
-const stompEnemyOffsetX = 34;
 
-interface GeneratedBatch {
-  readonly platforms: Platform[];
-  readonly enemies: Enemy[];
+// Discrete 60 Hz bouncy apex (~198.3 px) + player height (36 px) ≈ 234.3 px,
+// leaving clearance under a tier +4 platform bottom (4 × 64 - 14 = 242 px).
+export const bouncyClearanceTiers = 4;
+// Margin of one full player width on each side keeps edge bounces clear of hazards/enemies.
+export const bouncyColumnMarginPx = playerBounds.width;
+
+interface RecentBouncy {
+  readonly tierIndex: number;
+  readonly x: number;
+  readonly width: number;
+}
+
+interface Interval {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Subtract blocked horizontal spans from allowed spans, preserving order. */
+function subtractIntervals(
+  allowed: readonly Interval[],
+  blocked: readonly Interval[],
+): Interval[] {
+  let result = [...allowed];
+  for (const cut of blocked) {
+    const next: Interval[] = [];
+    for (const span of result) {
+      if (cut.end <= span.start || cut.start >= span.end) {
+        next.push(span);
+        continue;
+      }
+      if (cut.start > span.start) {
+        next.push({ start: span.start, end: cut.start });
+      }
+      if (cut.end < span.end) {
+        next.push({ start: cut.end, end: span.end });
+      }
+    }
+    result = next;
+  }
+  return result;
 }
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
  * Every tier guarantees a reachable safe platform (Normal or Bouncy) with
- * horizontal clearance away from any optional Dangerous spike platform.
+ * horizontal clearance away from optional Dangerous spike platforms, and
+ * Bouncy pads never sit underneath Dangerous or enemy-bearing tiers.
  */
 export class PlatformGenerator {
   private rng = createRng(1);
@@ -48,6 +83,7 @@ export class PlatformGenerator {
   private prevCenterX = viewport.width / 2;
   private cameraTop = 0;
   private fixtureActive = false;
+  private recentBouncy: RecentBouncy[] = [];
 
   /** Subscribe to restart, camera updates, and spawn phases. */
   connect(loop: EventLoop<Events>) {
@@ -72,6 +108,7 @@ export class PlatformGenerator {
     this.prevCenterX = viewport.width / 2;
     this.cameraTop = 0;
     this.fixtureActive = fixture !== undefined;
+    this.recentBouncy = [];
 
     const baseFloor: Platform = {
       id: this.nextPlatformId++,
@@ -82,91 +119,18 @@ export class PlatformGenerator {
       kind: "normal",
     };
     const batch = fixture
-      ? this.createFixture(fixture)
+      ? createFixtureBatch(
+          fixture,
+          viewport.width / 2,
+          this.nextPlatformId++,
+          this.nextEnemyId++,
+        )
       : this.createUpcomingTiers();
     loop.emit({
       type: "platformsReset",
       platforms: [baseFloor, ...batch.platforms],
     });
     loop.emit({ type: "enemiesReset", enemies: batch.enemies });
-  }
-
-  /** Generate deterministic layouts strictly for gated browser-test fixtures. */
-  private createFixture(fixture: FixtureMode): GeneratedBatch {
-    const center = viewport.width / 2;
-    if (fixture === "bouncy") {
-      return {
-        platforms: [
-          this.createFixturePlatform("bouncy", center, blockHeightPx),
-        ],
-        enemies: [],
-      };
-    }
-    if (fixture === "dangerous") {
-      return {
-        platforms: [
-          this.createFixturePlatform(
-            "dangerous",
-            center,
-            dangerousFixtureOffsetY,
-          ),
-        ],
-        enemies: [],
-      };
-    }
-    return this.createStompFixture(center);
-  }
-
-  /** Build a single centered fixture platform above the starting baseline. */
-  private createFixturePlatform(
-    kind: "bouncy" | "dangerous",
-    center: number,
-    offsetY: number,
-  ): Platform {
-    const width =
-      kind === "bouncy"
-        ? platformDefaults.bouncyWidth
-        : platformDefaults.dangerousWidth;
-    return {
-      id: this.nextPlatformId++,
-      x: center - width / 2,
-      y: startBaselineY - offsetY,
-      width,
-      height: platformDefaults.height,
-      kind,
-    };
-  }
-
-  /** Build a Normal ledge with a stationary enemy offset right for stomp testing. */
-  private createStompFixture(center: number): GeneratedBatch {
-    const ledgeX =
-      center - platformDefaults.normalWidth / 2 - stompLedgeOffsetX;
-    const ledgeWidth = platformDefaults.normalWidth + stompLedgeExtraWidth;
-    const ledgeY = startBaselineY - blockHeightPx;
-    return {
-      platforms: [
-        {
-          id: this.nextPlatformId++,
-          x: ledgeX,
-          y: ledgeY,
-          width: ledgeWidth,
-          height: platformDefaults.height,
-          kind: "normal",
-        },
-      ],
-      enemies: [
-        {
-          id: this.nextEnemyId++,
-          x: center + stompEnemyOffsetX,
-          y: ledgeY - enemyBounds.height,
-          width: enemyBounds.width,
-          height: enemyBounds.height,
-          vx: fixtureEnemySpeedPxPerSec,
-          minX: ledgeX,
-          maxX: ledgeX + ledgeWidth,
-        },
-      ],
-    };
   }
 
   /** Generate and emit any tiers needed above the current camera top. */
@@ -187,16 +151,44 @@ export class PlatformGenerator {
     const platforms: Platform[] = [];
     const enemies: Enemy[] = [];
     while (this.nextTierY > targetTop) {
-      const safe = this.createSafePlatform(this.nextTierIndex, this.nextTierY);
+      const tierIndex = this.nextTierIndex;
+      const safe = this.createSafePlatform(tierIndex, this.nextTierY);
       platforms.push(safe);
-      const hazard = this.maybeCreateHazard(this.nextTierIndex, safe);
+      const hazard = this.maybeCreateHazard(tierIndex, safe);
       if (hazard) platforms.push(hazard);
-      const enemy = this.maybeCreateEnemy(this.nextTierIndex, safe);
+      const enemy = this.maybeCreateEnemy(tierIndex, safe);
       if (enemy) enemies.push(enemy);
+      if (safe.kind === "bouncy") {
+        this.recentBouncy.push({ tierIndex, x: safe.x, width: safe.width });
+      }
+      this.recentBouncy = this.recentBouncy.filter(
+        (b) => b.tierIndex > tierIndex - bouncyClearanceTiers,
+      );
       this.nextTierY -= blockHeightPx;
       this.nextTierIndex++;
     }
     return { platforms, enemies };
+  }
+
+  /** Return active bouncy pads strictly 1..bouncyClearanceTiers below tierIndex. */
+  private activeBouncyBelow(tierIndex: number): RecentBouncy[] {
+    return this.recentBouncy.filter((b) => {
+      const delta = tierIndex - b.tierIndex;
+      return delta >= 1 && delta <= bouncyClearanceTiers;
+    });
+  }
+
+  /** Return true if a horizontal span overlaps any active bouncy launch column below. */
+  private overlapsRecentBouncy(
+    x: number,
+    width: number,
+    tierIndex: number,
+  ): boolean {
+    return this.activeBouncyBelow(tierIndex).some(
+      (b) =>
+        x < b.x + b.width + bouncyColumnMarginPx &&
+        x + width > b.x - bouncyColumnMarginPx,
+    );
   }
 
   /** Create one guaranteed reachable safe platform (Normal or Bouncy). */
@@ -227,7 +219,7 @@ export class PlatformGenerator {
     };
   }
 
-  /** Optionally place a Dangerous spike platform with safe horizontal clearance. */
+  /** Optionally place a Dangerous spike platform clear of safe routes and bouncy columns. */
   private maybeCreateHazard(
     tierIndex: number,
     safe: Platform,
@@ -237,20 +229,23 @@ export class PlatformGenerator {
     }
     const width = platformDefaults.dangerousWidth;
     const clearance = platformDefaults.hazardClearancePx;
-    const leftSlotEnd = safe.x - clearance;
-    const rightSlotStart = safe.x + safe.width + clearance;
-    const fitsLeft = leftSlotEnd - playableMinX >= width;
-    const fitsRight = playableMaxX - rightSlotStart >= width;
-    if (!fitsLeft && !fitsRight) return undefined;
-    const placeLeft =
-      fitsLeft && (!fitsRight || this.rng() < coinFlipThreshold);
-    const x = placeLeft
-      ? Math.round(
-          playableMinX + this.rng() * (leftSlotEnd - playableMinX - width),
-        )
-      : Math.round(
-          rightSlotStart + this.rng() * (playableMaxX - rightSlotStart - width),
-        );
+    const allowed: Interval[] = [
+      { start: playableMinX, end: safe.x - clearance },
+      { start: safe.x + safe.width + clearance, end: playableMaxX },
+    ];
+    const blocked: Interval[] = this.activeBouncyBelow(tierIndex).map((b) => ({
+      start: b.x - bouncyColumnMarginPx,
+      end: b.x + b.width + bouncyColumnMarginPx,
+    }));
+    const slots = subtractIntervals(allowed, blocked).filter(
+      (slot) => slot.end - slot.start >= width,
+    );
+    if (slots.length === 0) return undefined;
+    const slot = slots[Math.floor(this.rng() * slots.length)];
+    if (!slot) return undefined;
+    const x = Math.round(
+      slot.start + this.rng() * (slot.end - slot.start - width),
+    );
     return {
       id: this.nextPlatformId++,
       x,
@@ -261,7 +256,7 @@ export class PlatformGenerator {
     };
   }
 
-  /** Optionally spawn a patrol enemy strictly on a safe Normal host platform. */
+  /** Optionally spawn a patrol enemy strictly on a safe Normal host clear of bouncy pads. */
   private maybeCreateEnemy(
     tierIndex: number,
     safe: Platform,
@@ -269,6 +264,7 @@ export class PlatformGenerator {
     if (
       tierIndex < enemyUnlockTier ||
       safe.kind !== "normal" ||
+      this.overlapsRecentBouncy(safe.x, safe.width, tierIndex) ||
       this.rng() >= enemyChance
     ) {
       return undefined;

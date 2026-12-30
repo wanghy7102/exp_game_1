@@ -10,6 +10,8 @@ import {
 import { EventLoop } from "../../src/events/EventLoop";
 import type { Enemy, Events, Platform } from "../../src/events/types";
 import {
+  bouncyClearanceTiers,
+  bouncyColumnMarginPx,
   maxHorizontalDeltaPx,
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
@@ -113,9 +115,69 @@ describe("PlatformGenerator", () => {
         );
         expect(host).toBeDefined();
       }
+
+      // Ensure no Bouncy platform sits underneath Dangerous or enemy-bearing blocks.
+      const bouncyPads = platforms.filter((p) => p.kind === "bouncy");
+      const enemyHosts = enemies.map((e) => ({
+        x: e.minX,
+        width: e.maxX - e.minX,
+        y: e.y + e.height,
+      }));
+      const maxClearancePx = bouncyClearanceTiers * blockHeightPx;
+      for (const pad of bouncyPads) {
+        const minX = pad.x - bouncyColumnMarginPx;
+        const maxX = pad.x + pad.width + bouncyColumnMarginPx;
+        for (const obstacle of [...hazards, ...enemyHosts]) {
+          const verticalDelta = pad.y - obstacle.y;
+          const withinVertical =
+            verticalDelta >= blockHeightPx && verticalDelta <= maxClearancePx;
+          const overlapsHorizontal =
+            obstacle.x < maxX && obstacle.x + obstacle.width > minX;
+          expect(withinVertical && overlapsHorizontal).toBe(false);
+        }
+      }
     }
     expect(sawBouncy).toBe(true);
     expect(sawDangerous).toBe(true);
     expect(sawEnemy).toBe(true);
+  });
+
+  it("matches single-shot output when spawning incrementally across camera chunks", () => {
+    const single = generateForSeed(42, -1920);
+    const loop = new EventLoop<Events>();
+    new PlatformGenerator().connect(loop);
+    const platforms: Platform[] = [];
+    const enemies: Enemy[] = [];
+    loop.on("platformsReset", (e) => platforms.push(...e.platforms));
+    loop.on("platformsAdded", (e) => platforms.push(...e.platforms));
+    loop.on("enemiesReset", (e) => enemies.push(...e.enemies));
+    loop.on("enemiesAdded", (e) => enemies.push(...e.enemies));
+    loop.emit({ type: "restart", seed: 42 });
+    for (const top of [-256, -640, -1024, -1408, -1920]) {
+      loop.emit({ type: "cameraUpdated", top, bottom: top + viewport.height });
+      loop.emit({ type: "spawn" });
+    }
+    expect({ platforms, enemies }).toEqual(single);
+  });
+
+  it("clears recentBouncy tracking across restarts on the same generator instance", () => {
+    const loop = new EventLoop<Events>();
+    new PlatformGenerator().connect(loop);
+    let platforms: Platform[] = [];
+    let enemies: Enemy[] = [];
+    loop.on("platformsReset", (e) => {
+      platforms = [...e.platforms];
+    });
+    loop.on("enemiesReset", (e) => {
+      enemies = [...e.enemies];
+    });
+    loop.emit({ type: "restart", seed: 99 });
+    loop.emit({ type: "cameraUpdated", top: -1920, bottom: -1280 });
+    loop.emit({ type: "spawn" });
+
+    loop.emit({ type: "restart", seed: 7 });
+    const afterRestart = { platforms, enemies };
+    const fresh = generateForSeed(7, 0);
+    expect(afterRestart).toEqual(fresh);
   });
 });
