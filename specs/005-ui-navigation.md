@@ -49,7 +49,7 @@ Status: **Approved** (panel copy and layout details labeled **Proposed default**
 ## Acceptance checklist
 
 - [x] Define screens, transitions, focus order, HUD placement, pause/restart, and accessible labels.
-- [ ] Implement accessible panels and verify transition/focus Playwright tests (M1/M3).
+- [x] Implement accessible panels and verify transition/focus Playwright tests (M1/M3).
 
 ## Issue-sized tasks
 

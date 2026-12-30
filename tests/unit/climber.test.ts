@@ -10,6 +10,7 @@ import {
 import { ScoreTracker } from "../../src/entities/ScoreTracker";
 import { EventLoop } from "../../src/events/EventLoop";
 import type { Events, InputSnapshot, Platform } from "../../src/events/types";
+import { PlatformField } from "../../src/entities/PlatformField";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 
@@ -81,21 +82,18 @@ function createWorld(seed = 123) {
 }
 
 describe("Climber core loop", () => {
-  it("keeps camera anchored before first jump, scrolls after jump, and ends run on fall-off", () => {
+  it("keeps camera anchored without auto-scroll and only follows peak climbs upward", () => {
     const world = createWorld();
     for (let i = 0; i < 60; i++) world.tick();
-    expect(world.getCamera().autoScrollActive).toBe(false);
     expect(world.getCamera().top).toBe(0);
     expect(world.isDied()).toBe(false);
 
-    world.tick({ jumpHeld: true, jumpPressed: true });
-    expect(world.getCamera().autoScrollActive).toBe(true);
-
-    for (let i = 0; i < 400 && !world.isDied(); i++) {
-      world.tick();
+    // Jumping once stays below followTopRatio (42% of 640 = 268.8), so camera must NOT move.
+    for (let i = 0; i < 120; i++) {
+      world.tick({ jumpHeld: i < 20, jumpPressed: i === 0 });
     }
-    expect(world.isDied()).toBe(true);
-    expect(world.getCamera().top).toBeLessThan(0);
+    expect(world.getCamera().top).toBe(0);
+    expect(world.isDied()).toBe(false);
   });
 
   it("scores +1 per block monotonically and never decreases on descent", () => {
@@ -155,7 +153,6 @@ describe("Climber core loop", () => {
       type: "cameraUpdated",
       top: 0,
       bottom: viewport.height,
-      autoScrollActive: true,
     });
     loop.emit({
       type: "platformsSnapshot",
@@ -197,20 +194,47 @@ describe("Climber core loop", () => {
     expect(world.getScore()).toBe(0);
     expect(world.isDied()).toBe(false);
     expect(world.getCamera().top).toBe(0);
-    expect(world.getCamera().autoScrollActive).toBe(false);
     expect(world.getPlayer().y).toBe(startBaselineY - playerBounds.height);
   });
 
-  it("culls platforms far below the rising camera", () => {
-    const world = createWorld(9);
-    expect(world.getPlatforms().some((p) => p.y === startBaselineY)).toBe(true);
-    world.tick({ jumpHeld: true, jumpPressed: true });
-    for (let i = 0; i < 400 && !world.isDied(); i++) world.tick();
-    const cullCutoff =
-      world.getCamera().top + viewport.height + cameraConfig.cullBelowPx;
-    for (const p of world.getPlatforms()) {
-      expect(p.y).toBeLessThanOrEqual(cullCutoff);
-    }
+  it("culls platforms far below the elevated camera", () => {
+    const loop = new EventLoop<Events>();
+    new PlatformField().connect(loop);
+    let snapshot: readonly Platform[] = [];
+    loop.on("platformsSnapshot", ({ platforms }) => {
+      snapshot = platforms;
+    });
+    loop.emit({
+      type: "platformsReset",
+      platforms: [
+        {
+          id: 1,
+          x: 0,
+          y: startBaselineY,
+          width: viewport.width,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+        {
+          id: 2,
+          x: 0,
+          y: -500,
+          width: 96,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+    });
+    const cameraTop = -1000;
+    loop.emit({
+      type: "cameraUpdated",
+      top: cameraTop,
+      bottom: cameraTop + viewport.height,
+    });
+    loop.emit({ type: "spawn" });
+    const cullCutoff = cameraTop + viewport.height + cameraConfig.cullBelowPx;
+    expect(snapshot).toHaveLength(1);
+    expect(snapshot[0]?.y).toBeLessThanOrEqual(cullCutoff);
   });
 
   it("ignores score increments after playerDied and avoids double-counting revisited blocks", () => {

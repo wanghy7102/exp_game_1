@@ -4,7 +4,7 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 
 ## Overview
 
-`exp-game-1` is a 2D endless vertical tower climber built with Phaser, TypeScript, and a deterministic 60 Hz `EventLoop`. Players climb seeded procedural platforms inside solid tower walls, outrun a rising auto-scroll camera, dodge always-lethal **Dangerous** spike platforms, and stomp patrolling enemies to chase a higher block score.
+`exp-game-1` is a 2D endless vertical tower climber built with Phaser, TypeScript, and a deterministic 60 Hz `EventLoop`. Players climb seeded procedural platforms inside solid tower walls with a peak-following upward camera, dodge always-lethal **Dangerous** spike platforms, and stomp patrolling enemies to chase a higher block score.
 
 ## Players, devices, and input methods
 
@@ -16,12 +16,12 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 
 ## Core action, outcomes, and progress lifetime
 
-- **Player action:** Run horizontally within solid tower walls, perform manual jumps (with coyote time, jump buffering, and variable jump height), fast-fall to land cleanly or stomp patrol enemies from above, and bounce off **Bouncy** pads while climbing above the rising viewport floor.
+- **Player action:** Run horizontally within solid tower walls, perform manual jumps (with coyote time, jump buffering, and variable jump height), fast-fall to land cleanly or stomp patrol enemies from above, and bounce off **Bouncy** pads while climbing upward.
 - **State transitions:** `title` → `playing` → `paused` (explicit pause or window blur) ↔ `playing`; `playing` → `gameover` (1-hit loss); `paused`/`gameover` → `playing` (clean restart).
 - **Observable results:**
   - Every vertical block climbed above the run's previous peak awards `+1` score ([Scoring](006-scoring.md)).
-  - Falling below the bottom edge of the rising camera, touching a **Dangerous** spike platform, or touching a patrol enemy from the side or below ends the run immediately (1-hit loss).
-  - No authored ending exists; success is measured by beating personal best block height and surviving longer as scroll speed ramps.
+  - Falling below the bottom edge of the peak-following camera, touching a **Dangerous** spike platform, or touching a patrol enemy from the side or below ends the run immediately (1-hit loss).
+  - No authored ending exists; success is measured by beating personal best block height and avoiding hazards and fall-offs.
 - **Measurable play outcomes (tracked via seeded replays in `tests/helpers/pilot.ts`):**
   - Peak block score reached
   - Survival duration (ticks / seconds)
@@ -70,7 +70,7 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 
 - [x] Record approved behavior, devices, inputs, outcomes, exclusions, and boundary cases.
 - [x] Link tracking issue ([#3](https://github.com/wanghy7102/exp_game_1/issues/3)) and related specs.
-- [ ] Attach normal-play and assisted verification evidence when M1–M6 complete.
+- [x] Attach normal-play and assisted verification evidence when M1–M6 complete.
 
 ## Issue-sized tasks
 

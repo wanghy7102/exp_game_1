@@ -35,11 +35,8 @@ export const enemyBounds = {
   stompTolerancePx: 10,
 } as const;
 
-/** Shared camera auto-scroll, speed ramp, follow, spawning, and culling bounds. */
+/** Shared camera peak-follow, spawning, and culling bounds (no auto-scroll). */
 export const cameraConfig = {
-  baseAutoScrollPxPerSec: 36,
-  maxAutoScrollPxPerSec: 150,
-  scrollRampBlocks: 60,
   followTopRatio: 0.42,
   spawnAheadPx: 256,
   cullBelowPx: 128,

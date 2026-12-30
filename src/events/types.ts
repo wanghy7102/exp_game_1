@@ -86,7 +86,6 @@ export type Events = {
     type: "cameraUpdated";
     top: number;
     bottom: number;
-    autoScrollActive: boolean;
   };
   platformsReset: { type: "platformsReset"; platforms: readonly Platform[] };
   platformsAdded: { type: "platformsAdded"; platforms: readonly Platform[] };
@@ -115,7 +114,6 @@ export type Events = {
   renderCamera: {
     type: "renderCamera";
     top: number;
-    autoScrollActive: boolean;
   };
   renderPlatforms: {
     type: "renderPlatforms";

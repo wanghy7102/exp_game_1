@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
-  cameraConfig,
   enemyBounds,
   platformDefaults,
   playerBounds,
@@ -33,7 +32,6 @@ function createCollisionHarness() {
     type: "cameraUpdated",
     top: 0,
     bottom: viewport.height,
-    autoScrollActive: true,
   });
   return {
     loop,
@@ -186,7 +184,7 @@ describe("M2 systems", () => {
     expect(player?.y).toBeLessThan(startBaselineY - blockHeightPx);
   });
 
-  it("ramps camera auto-scroll speed up with altitude score", () => {
+  it("never auto-scrolls camera and only follows peak climbs upward", () => {
     const loop = new EventLoop<Events>();
     new CameraState().connect(loop);
     let top = 0;
@@ -197,8 +195,8 @@ describe("M2 systems", () => {
     loop.emit({
       type: "playerMoved",
       x: 200,
-      y: 500,
-      prevY: 500,
+      y: 450,
+      prevY: 450,
       vx: 0,
       vy: 0,
       width: 28,
@@ -206,36 +204,42 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
     });
-    loop.emit({ type: "camera" });
-    const baseDelta = -top;
+    loop.emit({ type: "scoreUpdated", score: 60 });
+    for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
+    expect(top).toBe(0);
 
+    // Climbing above followTopRatio (640 * 0.42 = 268.8) moves camera up strictly.
     loop.emit({
-      type: "scoreUpdated",
-      score: cameraConfig.scrollRampBlocks / 2,
+      type: "playerMoved",
+      x: 200,
+      y: 100,
+      prevY: 200,
+      vx: 0,
+      vy: -200,
+      width: 28,
+      height: 36,
+      hasClimbed: true,
+      alive: true,
     });
-    const beforeMid = top;
     loop.emit({ type: "camera" });
-    const midDelta = beforeMid - top;
-    expect(midDelta).toBeGreaterThan(baseDelta);
+    const peakTop = top;
+    expect(peakTop).toBeLessThan(0);
 
+    // Dropping down never scrolls the camera back down.
     loop.emit({
-      type: "scoreUpdated",
-      score: cameraConfig.scrollRampBlocks,
+      type: "playerMoved",
+      x: 200,
+      y: 400,
+      prevY: 300,
+      vx: 0,
+      vy: 200,
+      width: 28,
+      height: 36,
+      hasClimbed: true,
+      alive: true,
     });
-    const beforeHigh = top;
     loop.emit({ type: "camera" });
-    const highDelta = beforeHigh - top;
-    expect(highDelta).toBeGreaterThan(baseDelta * 3);
-    expect(highDelta).toBeGreaterThan(midDelta);
-
-    // Beyond ramp cap, scroll speed stays clamped.
-    loop.emit({
-      type: "scoreUpdated",
-      score: cameraConfig.scrollRampBlocks * 3,
-    });
-    const beforeCapped = top;
-    loop.emit({ type: "camera" });
-    expect(beforeCapped - top).toBeCloseTo(highDelta, 6);
+    expect(top).toBe(peakTop);
   });
 
   it("preserves full stomp bounce velocity even when jump is not held", async () => {
@@ -286,7 +290,6 @@ describe("M2 systems", () => {
       type: "cameraUpdated",
       top: -1000,
       bottom: -1000 + viewport.height,
-      autoScrollActive: true,
     });
     loop.emit({ type: "spawn" });
     expect(snapshot).toHaveLength(0);

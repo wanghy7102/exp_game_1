@@ -59,7 +59,6 @@ type PlayerFrame = Events["renderPlayer"];
  */
 export class GameRenderer {
   private cameraTop = 0;
-  private autoScrollActive = false;
   private platforms: readonly Platform[] = [];
   private enemies: readonly Enemy[] = [];
   private readonly effects = new VisualEffects();
@@ -112,9 +111,8 @@ export class GameRenderer {
         );
       }),
       loop.on("playerDied", () => this.effects.reset()),
-      loop.on("renderCamera", ({ top, autoScrollActive }) => {
+      loop.on("renderCamera", ({ top }) => {
         this.cameraTop = top;
-        this.autoScrollActive = autoScrollActive;
       }),
       loop.on("renderPlatforms", ({ platforms }) => {
         this.platforms = platforms;
@@ -163,7 +161,7 @@ export class GameRenderer {
     this.drawPlayer(graphics, player, shake.x, shake.y);
     this.drawParticles(graphics, shake.x, shake.y);
     this.drawWalls(graphics);
-    if (this.autoScrollActive) this.drawDangerEdge(graphics);
+    if (this.cameraTop < 0) this.drawDangerEdge(graphics);
   }
 
   /** Draw subtle parallax masonry rectangles for vertical motion readability. */
@@ -422,7 +420,7 @@ export class GameRenderer {
       .fillRect(width - wallWidthPx, 0, 1, height);
   }
 
-  /** Draw the rising bottom danger band reinforcing the auto-scroll loss edge. */
+  /** Draw the bottom danger band once the camera has climbed above the starting floor. */
   private drawDangerEdge(g: Phaser.GameObjects.Graphics) {
     const { width, height } = viewport;
     g.fillStyle(palette.dangerBand).fillRect(0, height - 8, width, 8);
