@@ -99,12 +99,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M10 — Live play (Ordinary build & device check)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [000](../specs/000-product-requirements.md), [008](../specs/008-testing.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#23](https://github.com/wanghy7102/exp_game_1/issues/23), [000](../specs/000-product-requirements.md), [008](../specs/008-testing.md), [release candidate](release-candidate.md)
 - **Depends on:** M9
-- **Scope:** Normal-play testing of the ordinary production build on desktop keyboard and available mobile touch devices; fix discovered usability or control-feel issues.
-- **Tests:** Recorded playtest notes; explicitly report any unavailable physical devices.
-- **Risks:** Desktop emulation masking real thumb reach or mobile browser chrome behavior.
+- **Scope:** Implemented owner-requested bouncy-clearance rule (no **Bouncy** platform beneath **Dangerous** or enemy-bearing tiers within `4` tiers / `256 px` and `playerBounds.width` horizontal margin; fixtures extracted to `src/game/FixtureLayouts.ts`). Verified the ordinary production build (`vite preview` serving `dist/`, no `browser-test` probe) across desktop keyboard (`Enter`, `WASD`/`Arrows`/`Space`, `P`/`Escape`, blur/focus, reload persistence, `Title`) reaching `score = 2`, and mobile touch emulation (`390×844`, `hasTouch: true`, `56×56 px` targets, multi-touch jump+steer) reaching `score = 1`, both with zero console/page errors. Recorded unavailable physical device caveats (real iOS/Android hardware, physical speakers) in [release-candidate.md](release-candidate.md).
+- **Tests:** 100-seed generator invariant (`tests/unit/generator.test.ts`), production `vite preview` live-play script, plus full `npm run check`.
+- **Risks:** Real thumb reach, mobile browser chrome, and physical speaker mix remain untested until physical hardware check.
 
 ### M11 — Distribution (Release candidate)
 

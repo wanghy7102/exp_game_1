@@ -47,6 +47,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 1. Every climbing tier within the maximum normal vertical jump step contains at least one reachable safe platform (**Normal** or **Bouncy**) within the horizontal reach envelope of the preceding safe platform(s).
 2. **Dangerous** platforms never occupy the sole reachable path and are generated only beside or offset from a verified safe route.
 3. Initial spawn area (first several tiers) spawns only **Normal** platforms so the player always begins safely with clear visual affordance.
+4. **Bouncy upward clearance:** **Bouncy** platforms never sit underneath **Dangerous** spike platforms or enemy-bearing **Normal** platforms within `4` vertical tiers (`256 px`, covering the full bouncy launch apex plus player height) with a horizontal margin of `playerBounds.width` (`28 px`) on each side of the pad.
 
 ## Patrol enemies
 
@@ -78,7 +79,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 - **Simultaneous stomp vs. hurt (same tick):** Descending stomp-zone check runs before hurt check; a valid stomp defeats the enemy and bounces the player safely.
 - **Simultaneous `moveLeft` + `moveRight`:** Net horizontal intent cancels to `0`.
-- **Landing on Bouncy on same tick as bottom-edge scroll check:** Platform landing/launch resolves before the bottom-edge fall-off check if `player.bottom <= cameraBottom` at collision time.
+- **Landing on Bouncy on same tick as bottom-edge fall check:** Platform landing/launch resolves before the bottom-edge fall-off check if `player.bottom <= cameraBottom` at collision time.
 - **Wall contact during jump or bounce:** Horizontal position clamps cleanly to `[0, viewport.width - player.width]` and horizontal velocity zeroes without interrupting upward climb.
 - **Multiple enemies/spikes overlapped on one tick:** Deterministic evaluation order (stomp check before lethal contact check, or lethal wins if any non-stomped hazard overlaps in the same tick; **Proposed default:** any simultaneous **Dangerous** spike contact overrides a stomp on the same tick).
 - **Restart:** Resets RNG, entities, camera, score, and clears all held/buffered inputs; holding `W`/`Space` across death must not immediately skip Game Over or auto-jump on restart.
@@ -86,7 +87,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 ## Test layers and acceptance
 
 - **Unit tests:** Kinematics (coyote time, jump buffer, variable height, fast-fall), solid-wall clamping, one-way landing, Bouncy launch, Dangerous defeat, patrol reversal, stomp vs. hurt tie-breaking, and generator reachability invariant across 100+ seeds.
-- **Integration tests (`tests/helpers/pilot.ts`):** Seeded fixed-tick replays verifying deterministic scores, camera ramping, and restart cleanliness.
+- **Integration tests (`tests/helpers/pilot.ts`):** Seeded fixed-tick replays verifying deterministic scores, peak-following camera, and restart cleanliness.
 - **Normal-play acceptance test (Playwright):** Climb multiple Normal platforms using `WASD`/Arrow keys, verify solid walls clamp movement, fall off rising camera bottom to reach Game Over, and restart cleanly.
 - **Assisted fixtures (`browser-test` mode only):** Deterministic static layouts for Bouncy launch, Dangerous spike defeat, and enemy stomp + bounce. Production builds must ignore fixture flags.
 
@@ -110,4 +111,4 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 2. **M1b:** Implement seeded `PlatformGenerator` (Normal only initially), `CameraState`, and fall-off defeat.
 3. **M1c:** Wire `ScoreTracker`, `CollisionResolver`, and restart flow into `EventLoop` / `TickScheduler`.
 4. **M2a:** Add **Bouncy** and **Dangerous** platforms and generator reachability invariant tests across seeds.
-5. **M2b:** Add patrol enemies, stomp vs. side-hit tie-breaking, and altitude scroll speed ramping.
+5. **M2b:** Add patrol enemies and stomp vs. side-hit tie-breaking.
