@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>exp-game-1</title>
+    <style>
+      body {
+        margin: 0;
+        background: #080e1b;
+        color: #72ebd9;
+        text-align: center;
+        font: 16px monospace;
+      }
+      h1 {
+        font-size: clamp(14px, min(5vw, 5dvh), 32px);
+        margin: 0;
+        line-height: 12dvh;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      main {
+        height: 86dvh;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>exp-game-1</h1>
+    <main id="main" aria-label="Calibration grid"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
