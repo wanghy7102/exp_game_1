@@ -63,7 +63,7 @@ Never weaken assertions or accept unexplained visual changes to pass CI. Report 
 ## Acceptance checklist
 
 - [x] Define test layers, normal-play vs. assisted separation, fixture gating, and standard verification gate.
-- [ ] Replace M0 marker-specific probe and tests when M1 gameplay begins.
+- [x] Replace M0 marker-specific probe and tests when M1 gameplay begins.
 
 ## Issue-sized tasks
 

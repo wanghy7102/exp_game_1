@@ -50,7 +50,7 @@ Status: **Approved** (module names for new M1–M2 entities are **Proposed defau
 ## Acceptance checklist
 
 - [x] Define domain purity, entity isolation, event ordering, failure cleanup, teardown, and fixture gating.
-- [ ] Replace M0 `Marker` / `Calibration` scene during M1 while preserving `EventLoop` contracts.
+- [x] Replace M0 `Marker` / `Calibration` scene during M1 while preserving `EventLoop` contracts.
 
 ## Issue-sized tasks
 

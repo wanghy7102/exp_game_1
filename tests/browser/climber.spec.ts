@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("normal play climbs, pauses on blur without auto-resume, loses, and restarts", async ({
+test("normal play climbs, pauses on blur without auto-resume, toggles P/Esc, and restarts cleanly", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
 
   await page.goto("./");
   const canvas = page.locator("main canvas");
@@ -21,6 +24,9 @@ test("normal play climbs, pauses on blur without auto-resume, loses, and restart
     .poll(async () => Number(await page.locator("#hud-score").textContent()))
     .toBeGreaterThanOrEqual(1);
   await page.keyboard.up("KeyW");
+
+  // Without auto-scroll, remaining idle leaves the run active on screen.
+  await expect(page.locator("#screen-playing")).toBeVisible();
 
   // Window blur pauses simulation; regaining focus must never auto-resume.
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
@@ -39,20 +45,6 @@ test("normal play climbs, pauses on blur without auto-resume, loses, and restart
 
   await page.keyboard.press("Escape");
   await expect(page.locator("#screen-paused")).toBeVisible();
-  await page.getByRole("button", { name: "Restart" }).click();
-  await expect(page.locator("#screen-playing")).toBeVisible();
-  await expect(page.locator("#hud-score")).toHaveText("0");
-
-  // Jump once to activate auto-scroll, then hold Space through death to verify
-  // a held jump key never auto-skips Game Over or auto-jumps on restart.
-  await page.keyboard.press("KeyW");
-  await page.keyboard.down("Space");
-  await expect(page.locator("#screen-gameover")).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page.locator("#final-score")).toContainText("Score:");
-  await page.keyboard.up("Space");
-
   await page.getByRole("button", { name: "Restart" }).click();
   await expect(page.locator("#screen-playing")).toBeVisible();
   await expect(page.locator("#hud-score")).toHaveText("0");

@@ -7,7 +7,7 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 - [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms.
 - [PlatformField](../src/entities/PlatformField.ts) owns active platforms, culls expired entries below the viewport, and emits `platformsSnapshot`.
 - [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol enemies, reverses them at platform edges, removes stomped enemies, and emits `enemiesSnapshot`.
-- [CameraState](../src/entities/CameraState.ts) tracks upward follow and ramps rising auto-scroll speed with block score after the first jump.
+- [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera (no auto-scroll; rises only as the player climbs above the upper follow threshold).
 - [CollisionResolver](../src/game/CollisionResolver.ts) evaluates hazards, enemies, landings, and fall-off centrally (priority: spike > non-stomped enemy > stomp > bouncy/normal > fall).
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`).
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.

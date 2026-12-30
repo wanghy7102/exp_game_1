@@ -59,7 +59,7 @@ Implements `InputProvider` alongside `KeyboardAdapter` and feeds the same `Event
 
 - [x] Map `WASD`, Arrow keys, proposed aliases, and mobile on-screen touch controls.
 - [x] Define buffering, clearing, focus loss, multi-touch, and alias boundary cases.
-- [ ] Implement `TouchAdapter` and verify desktop + mobile browser tests (M1/M3).
+- [x] Implement `TouchAdapter` and verify desktop + mobile browser tests (M1/M3).
 
 ## Issue-sized tasks
 

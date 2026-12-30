@@ -29,7 +29,7 @@ All numeric values below are **Proposed defaults** to be tuned during M1–M2 an
 - Stomp bounce velocity: `-560 px/s` (or boosted slightly if jump is held)
 - Coyote time: `100 ms` (6 ticks); jump buffer: `100 ms` (6 ticks)
 - Horizontal speed cap: `260 px/s`; air control factor: `0.85`
-- Base camera auto-scroll speed (after first climb): `36 px/s`, ramping linearly/smoothly with altitude to a `150 px/s` cap
+- Base camera auto-scroll: removed per owner request; camera is strictly peak-following upward
 - Stomp top-zone tolerance: `10 px` measured against previous-tick player bottom
 
 ## Platforms
@@ -54,13 +54,12 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 - **Stomp (defeat enemy + bounce):** If the player overlaps a patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
 - **Side / bottom contact (fatal):** Any other overlap triggers instant 1-hit defeat (`playerDied`).
 
-## Rising auto-scroll camera
+## Peak-following upward camera
 
-- Camera starts anchored on the starting base platform so the player can orient before jumping.
-- Auto-scroll begins once the player completes their first jump/climb above the start ledge (**Approved** pacing pressure; trigger threshold **Proposed default:** first takeoff or climbing `>= 1` block).
-- Camera rises at a minimum speed that ramps with peak altitude (**Proposed default:** `36 px/s` base → `150 px/s` cap).
-- Whenever the player ascends above the upper camera follow threshold (**Proposed default:** `42%` from viewport top), the camera smoothly tracks upward to preserve forward sightline above the player.
-- Falling below `cameraBottom` triggers instant 1-hit defeat (`playerDied`).
+- Camera starts anchored on the starting base platform (`top = 0`) and **never auto-scrolls** on its own.
+- Players may stand safely on **Normal** platforms to plan their next climb.
+- Whenever the player ascends above the upper camera follow threshold (`42%` from viewport top), the camera clamps upward to preserve forward sightline above the player and never drops back down.
+- Falling below `cameraBottom` after climbing above the base floor triggers instant 1-hit defeat (`playerDied`).
 
 ## Fixed-tick phase order
 
@@ -68,7 +67,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 1. `input` — snapshot buffered actions, cancel opposing left/right intents, consume pause/restart triggers
 2. `move` — update player kinematics, clamp to solid tower walls, advance patrol enemies
-3. `camera` — apply auto-scroll and upper-threshold tracking
+3. `camera` — apply peak-following upper-threshold tracking (no auto-scroll)
 4. `spawn` — generate upcoming seeded tiers above `cameraTop` and cull expired entities below `cameraBottom`
 5. `collide` — central `CollisionResolver` gathers candidate platform, enemy, and boundary contacts
 6. `resolve` — emit fact events (`landed`, `bounced`, `stomped`, `playerDied`) in deterministic priority order
@@ -103,7 +102,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 - [x] Record player actions, platform types, enemies, camera, phase order, and competing-outcome rules.
 - [x] Label all unconfirmed numeric tuning values as **Proposed default**.
-- [ ] Verify unit, integration, normal-play, and assisted fixture tests during M1–M2.
+- [x] Verify unit, integration, normal-play, and assisted fixture tests during M1–M2.
 
 ## Issue-sized tasks
 

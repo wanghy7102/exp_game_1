@@ -32,7 +32,6 @@ function generateForSeed(
     type: "cameraUpdated",
     top: cameraTop,
     bottom: cameraTop + viewport.height,
-    autoScrollActive: true,
   });
   loop.emit({ type: "spawn" });
   return { platforms, enemies };

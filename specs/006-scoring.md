@@ -44,7 +44,7 @@ Status: **Approved** (block height unit and top-5 ranking persistence labeled **
 ## Acceptance checklist
 
 - [x] Specify `+1` per block formula, monotonicity, ties, validation, storage fallback, and competing-tab behavior.
-- [ ] Implement `ScoreTracker` and wire `localRanking` persistence (M1/M3).
+- [x] Implement `ScoreTracker` and wire `localRanking` persistence (M1/M3).
 
 ## Issue-sized tasks
 

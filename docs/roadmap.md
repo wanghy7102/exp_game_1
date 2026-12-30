@@ -63,12 +63,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M6 — Complete game (End-to-end integration)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [000](../specs/000-product-requirements.md)–[008](../specs/008-testing.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#15](https://github.com/wanghy7102/exp_game_1/issues/15), [000](../specs/000-product-requirements.md)–[008](../specs/008-testing.md)
 - **Depends on:** M3, M4, M5
-- **Scope:** Full `title` → `playing` → `paused` → `gameover` → `Restart` flow exercising all three platform types, patrol enemies, audio/motion preferences, and persisted high scores.
-- **Tests:** Full `npm run check` passing cleanly with no M0 marker remnants.
-- **Risks:** Subtle state leaks between consecutive runs.
+- **Scope:** Verified complete `title` (`Enter`) → `playing` → `paused` (`Mute`/`Motion`/`Resume`/`Title`) → `gameover` (top-5 ranking & `New Best!`) → `Restart` flow across consecutive runs and page reloads with zero console/page errors. Removed camera auto-scroll per owner request (now strictly peak-following upward). Reconciled all acceptance checklists in `specs/000`–`008`.
+- **Tests:** `tests/browser/complete.spec.ts` plus full `npm run check` suite passing cleanly.
+- **Risks:** Automated multi-seed play & balance calibration continue in M7–M8.
 
 ### M7 — Automated play (Seeded normal-play replays)
 
@@ -84,9 +84,9 @@ Tracks **approval status** separately from **completion progress**. Every milest
 - **Approval:** Pending | **Progress:** Not started (`[ ]`)
 - **Specs:** [001](../specs/001-gameplay.md), [balance review](balance-review.md)
 - **Depends on:** M7
-- **Scope:** Compare cautious vs. aggressive stomp/bouncy strategies, scroll speed ramp, platform spawn weights, and coyote/buffer windows against target feel; record findings and tuned constants in [balance-review.md](balance-review.md).
+- **Scope:** Compare cautious vs. aggressive stomp/bouncy strategies, platform spawn weights, hazard density, and coyote/buffer windows against target feel; record findings and tuned constants in [balance-review.md](balance-review.md).
 - **Tests:** Re-run seeded replays after any tuning change and confirm zero regressions.
-- **Risks:** Scroll ramp outpacing reachable tier gaps at high altitude.
+- **Risks:** Late-tier hazard density or patrol enemies creating unfair chokepoints.
 
 ### M9 — Polish (Presentation & motion review)
 
