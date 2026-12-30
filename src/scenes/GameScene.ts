@@ -140,7 +140,7 @@ export class GameScene extends Phaser.Scene {
     };
     return combineUnsubscribes([
       connectClimberWorld(loop),
-      new GameRenderer().connect(loop, this.add.graphics()),
+      new GameRenderer().connect(loop, this.add.graphics(), this),
       this.wireInput(loop, input, dom, startRun, togglePause, onBlurPause),
       wireGamePreferences(loop, dom),
       this.wireUiAndRanking(loop, dom, setScreen, startRun, togglePause),

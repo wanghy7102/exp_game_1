@@ -25,7 +25,7 @@ Every interactive object must be recognizable by **shape/silhouette and iconogra
 
 - **Normal platform:** Flat solid ledge with subtle cap bevel.
 - **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
-- **Dangerous platform:** Sharp upward spikes and diagonal hazard stripes along the top surface.
+- **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
 - **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
 - **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).
@@ -60,7 +60,7 @@ Every interactive object must be recognizable by **shape/silhouette and iconogra
 ## Acceptance checklist
 
 - [x] Record logical dimensions, block grid, layer order, non-color signifiers, and reduced motion.
-- [ ] Create original sprites/tiles and record asset provenance in `docs/art-direction.md` (M4).
+- [x] Create original sprites/tiles and record asset provenance in `docs/art-direction.md` (M4).
 - [ ] Verify desktop, mobile, and reduced-motion visual baselines (M4/M9).
 
 ## Issue-sized tasks
