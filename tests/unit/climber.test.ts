@@ -179,6 +179,7 @@ describe("Climber core loop", () => {
       height: playerBounds.height,
       hasClimbed: true,
       alive: true,
+      fastFalling: false,
     });
     loop.emit({ type: "collide" });
     loop.emit({ type: "resolve" });

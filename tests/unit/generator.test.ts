@@ -65,6 +65,8 @@ describe("PlatformGenerator", () => {
     let sawLongNormal = false;
     let sawDangerous = false;
     let sawEnemy = false;
+    let patrolCount = 0;
+    let helmetCount = 0;
 
     for (let seed = 1; seed <= 100; seed++) {
       const { platforms, enemies } = generateForSeed(seed);
@@ -122,6 +124,15 @@ describe("PlatformGenerator", () => {
 
       for (const enemy of enemies) {
         sawEnemy = true;
+        if (enemy.kind === "helmet") {
+          helmetCount++;
+          const tier = Math.round(
+            (startBaselineY - (enemy.y + enemy.height)) / blockHeightPx,
+          );
+          expect(tier).toBeGreaterThanOrEqual(10);
+        } else {
+          patrolCount++;
+        }
         const host = safe.find(
           (p) =>
             p.kind === "normal" &&
@@ -158,6 +169,8 @@ describe("PlatformGenerator", () => {
     expect(sawLongNormal).toBe(true);
     expect(sawDangerous).toBe(true);
     expect(sawEnemy).toBe(true);
+    expect(helmetCount).toBeGreaterThan(0);
+    expect(helmetCount).toBeLessThan(patrolCount);
   });
 
   it("matches single-shot output when spawning incrementally across camera chunks", () => {

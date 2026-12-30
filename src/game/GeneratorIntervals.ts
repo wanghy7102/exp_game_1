@@ -6,6 +6,8 @@ import {
 } from "../config";
 import type { Platform } from "../events/types";
 
+const longNormalChance = 0.32;
+
 // Discrete 60 Hz bouncy apex (~198.3 px) + player height (36 px) ≈ 234.3 px,
 // leaving clearance under a tier +4 platform bottom (4 × 64 - 14 = 242 px).
 export const bouncyClearanceTiers = 4;
@@ -91,4 +93,32 @@ export function findHazardSlots(
   return subtractIntervals(allowed, blocked).filter(
     (slot) => slot.end - slot.start >= width,
   );
+}
+
+/** Choose width for a safe platform (varying Normal ledges between standard and long). */
+export function pickSafePlatformWidth(
+  kind: "normal" | "bouncy",
+  rng: () => number,
+): number {
+  if (kind === "bouncy") return platformDefaults.bouncyWidth;
+  if (rng() >= longNormalChance) return platformDefaults.normalWidth;
+  const min = platformDefaults.longNormalMinWidth;
+  const span = platformDefaults.longNormalMaxWidth - min;
+  return Math.round(min + rng() * span);
+}
+
+/** Build a full-width Normal starting floor or Checkpoint platform at y. */
+export function createFullWidthFloor(
+  id: number,
+  y: number,
+  kind: "normal" | "checkpoint",
+): Platform {
+  return {
+    id,
+    x: playableMinX,
+    y,
+    width: playableMaxX - playableMinX,
+    height: platformDefaults.height,
+    kind,
+  };
 }

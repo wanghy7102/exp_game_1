@@ -68,6 +68,7 @@ function createStompFixture(
         vx: fixtureEnemySpeedPxPerSec,
         minX: ledgeX,
         maxX: ledgeX + ledgeWidth,
+        kind: "patrol",
       },
     ],
   };

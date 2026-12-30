@@ -10,13 +10,21 @@ import {
   viewport,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Enemy, Events, FixtureMode, Platform } from "../events/types";
+import type {
+  Enemy,
+  EnemyKind,
+  Events,
+  FixtureMode,
+  Platform,
+} from "../events/types";
 import { createFixtureBatch, type GeneratedBatch } from "./FixtureLayouts";
 import {
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
+  createFullWidthFloor,
   findHazardSlots,
   overlapsRecentBouncy,
+  pickSafePlatformWidth,
   type RecentBouncy,
 } from "./GeneratorIntervals";
 import { createRng } from "./Rng";
@@ -32,9 +40,10 @@ const bouncyUnlockTier = 2;
 const dangerousUnlockTier = 3;
 const enemyUnlockTier = 5;
 const bouncyChance = 0.18;
-const longNormalChance = 0.32;
 const dangerousChance = 0.28;
 const enemyChance = 0.18;
+const helmetEnemyUnlockTier = 10;
+const helmetEnemyChance = 0.25;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
@@ -92,7 +101,7 @@ export class PlatformGenerator {
       loop.emit({
         type: "platformsReset",
         platforms: [
-          this.createFullWidthFloor(startBaselineY, "normal"),
+          createFullWidthFloor(this.nextPlatformId++, startBaselineY, "normal"),
           ...batch.platforms,
         ],
       });
@@ -109,25 +118,14 @@ export class PlatformGenerator {
     loop.emit({ type: "enemiesReset", enemies: batch.enemies });
   }
 
-  /** Build a full-width Normal starting floor or Checkpoint platform at y. */
-  private createFullWidthFloor(
-    y: number,
-    kind: "normal" | "checkpoint",
-  ): Platform {
-    return {
-      id: this.nextPlatformId++,
-      x: playableMinX,
-      y,
-      width: playableMaxX - playableMinX,
-      height: platformDefaults.height,
-      kind,
-    };
-  }
-
   /** Deterministically fast-forward PRNG and recentBouncy to startBlock, returning its floor. */
   private advanceToStartBlock(startBlock: number): Platform {
     if (startBlock <= 0)
-      return this.createFullWidthFloor(startBaselineY, "normal");
+      return createFullWidthFloor(
+        this.nextPlatformId++,
+        startBaselineY,
+        "normal",
+      );
     // Reserve id 0 for the base floor so platform IDs match a continuous run from block 0.
     this.nextPlatformId = 1;
     let startFloor: Platform | undefined;
@@ -140,7 +138,8 @@ export class PlatformGenerator {
     this.cameraTop = -startBlock * blockHeightPx;
     return (
       startFloor ??
-      this.createFullWidthFloor(
+      createFullWidthFloor(
+        this.nextPlatformId++,
         startBaselineY - startBlock * blockHeightPx,
         "checkpoint",
       )
@@ -193,24 +192,15 @@ export class PlatformGenerator {
     return { platforms, enemies };
   }
 
-  /** Choose width for a safe platform (varying Normal ledges between standard and long). */
-  private pickPlatformWidth(kind: "normal" | "bouncy"): number {
-    if (kind === "bouncy") return platformDefaults.bouncyWidth;
-    if (this.rng() >= longNormalChance) return platformDefaults.normalWidth;
-    const min = platformDefaults.longNormalMinWidth;
-    const span = platformDefaults.longNormalMaxWidth - min;
-    return Math.round(min + this.rng() * span);
-  }
-
   /** Create one guaranteed reachable safe platform (Checkpoint, Bouncy, or Normal). */
   private createSafePlatform(tierIndex: number, y: number): Platform {
     if (tierIndex > 0 && tierIndex % checkpointIntervalBlocks === 0) {
       this.prevCenterX = viewport.width / 2;
-      return this.createFullWidthFloor(y, "checkpoint");
+      return createFullWidthFloor(this.nextPlatformId++, y, "checkpoint");
     }
     const bouncy = tierIndex >= bouncyUnlockTier && this.rng() < bouncyChance;
     const kind = bouncy ? "bouncy" : "normal";
-    const width = this.pickPlatformWidth(kind);
+    const width = pickSafePlatformWidth(kind, this.rng);
     const halfWidth = width / 2;
     const minCenterX = playableMinX + halfWidth;
     const maxCenterX = playableMaxX - halfWidth;
@@ -279,6 +269,10 @@ export class PlatformGenerator {
     const maxX = safe.x + safe.width;
     const spawnSpan = Math.max(0, maxX - minX - enemyBounds.width);
     const direction = this.rng() < coinFlipThreshold ? -1 : 1;
+    const kind: EnemyKind =
+      tierIndex >= helmetEnemyUnlockTier && this.rng() < helmetEnemyChance
+        ? "helmet"
+        : "patrol";
     return {
       id: this.nextEnemyId++,
       x: Math.round(minX + this.rng() * spawnSpan),
@@ -288,6 +282,7 @@ export class PlatformGenerator {
       vx: direction * enemyBounds.speedPxPerSec,
       minX,
       maxX,
+      kind,
     };
   }
 
