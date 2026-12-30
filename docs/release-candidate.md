@@ -1,22 +1,43 @@
 # Candidate record
 
-- **Status:** Draft populated during M10 live play (final release-candidate audit scheduled in M11; unpublished — no release tag pushed and no external upload performed pending owner authorization).
-- **Build, version, commit, branch, date and reviewer:** `exp-game-1` `v0.1.0`, branch `codex/23-m10-live-play` (based on `main` `d08296f`), live-played against the rebuilt post-bouncy-clearance `dist/` bundle, 2026-12-29, autonomous execution + independent code review.
+- **Build, version, commit, branch, date and reviewer:**
+  - **Game / version:** `exp-game-1` `v0.1.0`
+  - **Baseline audited commit:** `990cea1` (`main`, post-M10 bouncy upward clearance)
+  - **Branch:** `codex/25-m11-distribution` (Issue #25)
+  - **Date:** 2026-12-29
+  - **Reviewer:** Autonomous checks + independent `code-reviewer` rounds across M1–M10 (final M11/M12 doc review completed in M12)
+  - **Status:** **Unpublished release candidate** — no git release tag (`v1.0.0`) pushed and no external upload performed pending owner authorization.
 - **Advertised devices, controls and unsupported configurations:**
   - Desktop browsers with keyboard (`WASD`, Arrow keys, `Space` jump alias, `S`/`ArrowDown` fast-fall, `P`/`Escape` pause, `Enter` fresh start/restart) and pointer UI.
   - Mobile touch browsers (`390×844` verified via Chromium touch emulation; `56×56 px` `touch-action: none` buttons with multi-touch `pointerId`).
   - Unsupported / unverified hardware: physical iOS/Android phones, physical tablet viewports, real mobile browser dynamic chrome, and physical speaker/headphone audio clipping mix.
-- **Fresh install, local check and remote check links for this commit:** Completed in M11.
-- **ZIP path, SHA-256, root index and relative assets:** Completed in M11.
-- **Extracted build results at `/` and `/games/exp-game-1/`:** Pending final audit in M11 (`tests/browser/distribution.spec.ts` covers both paths in CI).
-- **Input, audio, pause, reload, save recovery and teardown results (M10 ordinary production build via `vite preview` serving `dist/`):**
-  - Desktop (`960×800`): `probeAbsent = true` (no `window.__GAME_PROBE__`), `titleVisible = true`, `WASD`/`Arrows`/`Space` climb reached `score = 2`, `KeyP` pause + `Mute`/`Motion` toggles + `Escape` resume worked, window `blur` paused and `focus` stayed paused (`stayedPausedOnFocus = true`), reload persisted `Sound: Off` and `Motion: Reduced`, `Title` returned cleanly to `#screen-title`, zero console/page errors.
-  - Mobile emulation (`390×844`, `hasTouch: true`): canvas rendered at `390×520`, all four touch targets measured `56×56 px` (`>= 44 px`), simultaneous multi-touch `Move right` + `Jump` reached `score = 1`, zero console/page errors.
-  - Audio & storage recovery: unit-covered in `tests/unit/audio.test.ts` (3 tests) and `tests/unit/adapters.test.ts` (6 tests); full Vitest suite `47/47` passing.
-  - Owner-requested bouncy-clearance fix (`src/game/PlatformGenerator.ts`, `src/game/FixtureLayouts.ts`, `specs/001-gameplay.md`): Bouncy platforms never sit underneath Dangerous spike platforms or enemy-bearing Normal platforms within `4` tiers (`256 px`) with `playerBounds.width` (`28 px`) horizontal clearance on each side; verified across 100 seeds in `tests/unit/generator.test.ts`, and post-fix production live play re-verified cleanly on both desktop and mobile emulation. (Note: M8 balance tables in [balance-review.md](balance-review.md) predate this PRNG-shifting rule.)
-- **Normal-play outcome, balance report and assisted coverage:** Summarized from M7/M8 in [balance-review.md](balance-review.md); M11 adds final rollup.
-- **Visual review, asset rights and disclosure review:** Recorded in [art-direction.md](art-direction.md); M11 adds final rollup.
+- **Fresh install, local check and remote check links for this commit:**
+  - Clean install: `npm ci` on Node `v24.24.0` (`135` packages, `0` vulnerabilities).
+  - Local `npm run check`: `prettier --check .` passed, `eslint .` (**0 errors, 0 warnings**), `tsc --noEmit` passed, `vitest run` (**10 files / 47 tests** passing), `vite build` passed (`dist/index.html` `7.48 kB`, `dist/assets/index-DxcJCN7Q.js` `1,230.45 kB`), `package:zip` passed, `playwright test` (**11/11** passing).
+  - Remote CI (`main` `990cea1`): https://github.com/wanghy7102/exp_game_1/actions/runs/52656215544 (prior M9 `d08296f` green: https://github.com/wanghy7102/exp_game_1/actions/runs/52655578378; M8 `c2fdee1` green: https://github.com/wanghy7102/exp_game_1/actions/runs/52654902416).
+- **ZIP path, SHA-256, root index and relative assets:**
+  - Archive: `distribution/exp-game-1-v0.1.0.zip`
+  - Checksum file: `distribution/exp-game-1-v0.1.0.zip.sha256`
+  - SHA-256 (verified matching via `shasum -a 256`): `e212aec2bf4fed57d38c4a1007fe96fe10d44ac113ee64fbd3ff7ebced0f647c`
+  - Archive contents (`unzip -l`): `index.html` (`7,486` bytes), `assets/`, `assets/index-DxcJCN7Q.js` (`1,230,456` bytes) — root `index.html`, zero test/probe/dev artifacts.
+  - Relative asset reference verified inside ZIP `index.html`: `<script type="module" crossorigin src="./assets/index-DxcJCN7Q.js"></script>`.
+- **Extracted build results at `/` and `/games/exp-game-1/`:**
+  - `tests/browser/distribution.spec.ts` passed for both `/` (`405 ms`) and `/games/exp-game-1/` (`333 ms`) against the extracted archive with zero page/console errors.
+- **Input, audio, pause, reload, save recovery and teardown results:**
+  - M10 ordinary production build (`vite preview` serving `dist/`, `probeAbsent = true`): desktop (`960×800`) climbed via `WASD`/`Arrows`/`Space` to `score = 2`, paused on `KeyP` and `blur` (staying paused on `focus`), persisted `Sound: Off` and `Motion: Reduced` across reload, returned cleanly to `#screen-title`, zero console/page errors; mobile (`390×844`, `hasTouch: true`) rendered `390×520` canvas, `56×56 px` targets, multi-touch jump+right reached `score = 1`, zero console/page errors.
+  - Unit coverage: `tests/unit/audio.test.ts` (3 tests: WAV synth, cooldown, mute/pause/standalone `die`/`ui`, teardown) and `tests/unit/adapters.test.ts` (6 tests: validation, corruption/blocked storage fallback, `readLocalRanking`, `localRanking(5)` ties). Full Vitest suite: `47/47`.
+  - Browser probe/teardown: `tests/browser/probe.spec.ts` (3 tests) confirms keyboard aliases, blur, fresh presses, screen transitions, and production probe restriction.
+- **Normal-play outcome, balance report and assisted coverage:**
+  - 5-policy automated normal-play evaluation (`passive`, `beginner`, `average`, `expert`, `recovery`) across seeds `1..10` documented in [balance-review.md](balance-review.md) (`passive` strictly `0` score; `expert` `6/10` completion at `enemyUnlockTier = 5`, `enemyChance = 0.18`).
+  - M10 added owner-requested bouncy upward clearance (`4` tiers / `256 px` vertical, `28 px` horizontal margin), verified across 100 seeds plus incremental chunk parity and restart cleanup in `tests/unit/generator.test.ts` (5 tests). Note: M8 balance tables predate this PRNG-shifting rule.
+  - Assisted fixture rehearsals (`?fixture=bouncy|dangerous|stomp`, `mode: "rehearsal"`) remain strictly separated from normal-play summaries and excluded from production builds.
+- **Visual review, asset rights and disclosure review:**
+  - Original procedural pixel/geometric visuals, palette, non-color signifiers, motion limits, and PCM WAV synth cues documented in [art-direction.md](art-direction.md).
+  - License status: private repository (unlicensed; all rights reserved).
+  - AI assistance disclosure: code, procedural visuals, synth audio, and docs generated with AI coding assistant under owner direction.
 - **Open issues, skipped tests, owner release decision and publication scope:**
-  - Physical mobile touch devices and physical speaker audio mix remain untested (emulated Chromium only).
-  - External itch.io publication and semantic release tagging (`v1.0.0`) remain strictly gated behind owner authorization.
-- **Draft artifact verification and final links when available:** Pending owner review.
+  - **Skipped / unavailable checks:** real iOS/Android phones, physical tablet viewports, mobile browser dynamic chrome, physical speaker audio mix, and human long-climb (`score > 30`) playtests.
+  - **Known follow-up:** M8 balance tables predate the M10 bouncy-clearance PRNG shift; splitting enemy RNG into its own seeded stream and running `>= 50` seeds is optional future polish.
+  - **Owner release decision & publication scope:** **Pending owner sign-off.** Do not push release tags (`v1.0.0`) or upload/publish externally (e.g., itch.io) without explicit owner authorization.
+- **Draft artifact verification and final links when available:**
+  - Local unpublished itch.io listing pack generated in M12 (`distribution/itch/`).

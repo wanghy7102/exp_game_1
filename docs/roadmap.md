@@ -108,12 +108,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M11 — Distribution (Release candidate)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [009](../specs/009-ci-cd.md), [release candidate](release-candidate.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#25](https://github.com/wanghy7102/exp_game_1/issues/25), [009](../specs/009-ci-cd.md), [release candidate](release-candidate.md)
 - **Depends on:** M10
-- **Scope:** Verify release ZIP archive, SHA-256 checksum, extracted path previews (`/` and `/games/exp-game-1/`), and complete [release-candidate.md](release-candidate.md).
-- **Tests:** `npm run check` and clean extracted build smoke test.
-- **Risks:** Asset path issues under subpath hosting.
+- **Scope:** Ran clean `npm ci && npm run check` (0 lint errors/warnings, 47/47 Vitest, 11/11 Playwright), audited `distribution/exp-game-1-v0.1.0.zip` (`e212aec2bf4fed57d38c4a1007fe96fe10d44ac113ee64fbd3ff7ebced0f647c`, root `index.html`, relative `./assets/index-DxcJCN7Q.js`, zero test/probe artifacts), confirmed extracted `/` and `/games/exp-game-1/` previews, and completed every bullet of [release-candidate.md](release-candidate.md) (strictly unpublished; no tag pushed).
+- **Tests:** Clean `npm ci && npm run check`, `unzip -l`, `shasum -a 256`.
+- **Risks:** Physical mobile hardware and speaker mix remain unverified; external release remains gated on owner authorization.
 
 ### M12 — Store (Authorized publication prep)
 
