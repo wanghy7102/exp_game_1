@@ -45,12 +45,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M4 — Visuals (Original sprites, readability, provenance)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [002](../specs/002-visual-design.md), [art direction](art-direction.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#11](https://github.com/wanghy7102/exp_game_1/issues/11), [002](../specs/002-visual-design.md), [art direction](art-direction.md)
 - **Depends on:** M2
-- **Scope:** Original high-contrast pixel/geometric art with distinct non-color silhouettes for player, Normal/Bouncy/Dangerous platforms, patrol enemies, solid tower walls, vertical block altitude markers, and rising bottom danger edge. Record asset provenance in [art-direction.md](art-direction.md).
-- **Tests:** Scoped Playwright visual baselines (desktop, narrow mobile viewport, reduced-motion active) inspected at play size.
-- **Risks:** Visual clutter obscuring Dangerous spikes or player feet during fast scroll.
+- **Scope:** Original procedural pixel/geometric visuals with parallax masonry, brick walls, beveled **Normal** stones, spring **Bouncy** pads with rebound compression, striped **Dangerous** spikes, animated **Patrol Enemy**, expressive **Player** silhouette, 5-block altitude labels, dust particles, and micro-shake suppressed under `reducedMotion`. Asset provenance recorded in [art-direction.md](art-direction.md).
+- **Tests:** `effects.test.ts` unit tests (particles, shake decay, reduced-motion suppression) plus Playwright suite across desktop/mobile viewports.
+- **Risks:** Further visual/contrast review scheduled in M9 polish.
 
 ### M5 — Audio (Original synth cues & teardown)
 

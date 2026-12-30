@@ -1,9 +1,41 @@
 # Art direction
 
-Record approved resolution, silhouettes, palette, contrast, motion limits, asset provenance and references.
+## Logical dimensions and palette
+
+- **Resolution:** `480×640` portrait logical canvas scaled with `Phaser.Scale.FIT` (`pixelArt: true`).
+- **Palette (high figure-ground contrast on dark slate interior):**
+  - Tower background: `#0e192b` with subtle parallax masonry `#132238`
+  - Altitude grid: `#1b2e4b` (minor block every `64 px`), `#2f4f7d` (major 5-block line with `#6e93bd` label)
+  - Solid brick walls (`6 px` rails aligned to physics bounds): `#243b5e`, mortar `#16263f`, edge `#5c85b8`
+  - **Normal** platform: `#8ea9c4`, cap `#dbe9f7`, shadow `#4f6885`
+  - **Bouncy** pad: `#1f6b4b`, cap `#62f5a9`, chevron `#d8ffe8`
+  - **Dangerous** spikes: base `#631f28`, stripes `#ff6b6b`, spikes `#d4dbe3` / tips `#ffe4e4`
+  - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
+  - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
+  - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
+  - Dust particles: `#b7cde4`
+
+## Non-color signifiers & silhouettes
+
+- **Normal:** Flat beveled stone ledge with vertical brick seams.
+- **Bouncy:** Spring cap with upward chevron signifier and brief compression flash on bounce.
+- **Dangerous:** Alternating vertical hazard bars topped with sharp upward triangles (`9 px` protruding visual tips give intentional upward hitbox forgiveness above `platform.y`).
+- **Patrol enemy:** Flat bright crown indicating stompable top, animated alternating feet, directional eyes.
+- **Player:** Vertical explorer silhouette with eyes tracking velocity and speed lines during fast-fall.
+
+## Motion limits
+
+- Defaults to OS `prefers-reduced-motion: reduce` via `Preferences` and `watchMotion()`.
+- When reduced motion is active, `VisualEffects` clears and suppresses all dust/spark particles, bounce compression flashes, and micro-shake offsets immediately without altering simulation state.
+
+## Asset provenance inventory
+
+| Asset                                                                                   | Source / Creator                             | License                                              | Permitted uses                         | Transformations                  | AI assistance                                            |
+| --------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | -------------------------------- | -------------------------------------------------------- |
+| Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/Effects.ts`) | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives | Generated with AI coding assistant under owner direction |
+| System monospace font (`index.html`, altitude labels)                                   | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                             | None                                                     |
+| Audio cues (planned M5)                                                                 | Pending M5 procedural synthesis              | Original                                             | Distribution                           | Runtime PCM WAV                  | Pending                                                  |
 
 ## Evidence
 
-Record an asset inventory with source, creator, license, permitted uses, transformations, AI assistance and attribution. Include effects, fonts and audio. Capture normal and busy scenes, transitions and all interface states at actual gameplay scale. Compare before and after at matching seeds and times.
-
-Check contrast against moving scenery, stable silhouettes, readable collectibles without color, coherent menus, intentional layering and motion comfort. Listen for clipping and repeated cues. Record any unavailable hardware or audio checks.
+- Verified desktop (`960×800`), mobile (`390×844`, `hasTouch: true`), and reduced-motion rendering via Playwright (`npm run check`) and live preview (`http://127.0.0.1:5173/`).
