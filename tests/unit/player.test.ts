@@ -148,8 +148,13 @@ describe("Player kinematics", () => {
     };
     const normal = run(false, 12);
     const fast = run(true, 12);
+    expect(normal.fastFalling).toBe(false);
+    expect(fast.fastFalling).toBe(true);
     expect(fast.vy).toBeGreaterThan(normal.vy);
     expect(fast.y).toBeGreaterThan(normal.y);
+
+    const groundedFast = createHarness().step({ fastFall: true });
+    expect(groundedFast.fastFalling).toBe(false);
 
     const terminal = run(true, 120);
     expect(terminal.vy).toBe(1260);

@@ -59,6 +59,13 @@ const baseEnemy: Enemy = {
   vx: enemyBounds.speedPxPerSec,
   minX: 80,
   maxX: 176,
+  kind: "patrol",
+};
+
+const helmetEnemy: Enemy = {
+  ...baseEnemy,
+  id: 2,
+  kind: "helmet",
 };
 
 describe("M2 systems", () => {
@@ -76,6 +83,7 @@ describe("M2 systems", () => {
         height: playerBounds.height,
         hasClimbed: true,
         alive: true,
+        fastFalling: false,
       },
       [],
       [baseEnemy],
@@ -95,6 +103,7 @@ describe("M2 systems", () => {
         height: playerBounds.height,
         hasClimbed: true,
         alive: true,
+        fastFalling: false,
       },
       [],
       [baseEnemy],
@@ -114,6 +123,7 @@ describe("M2 systems", () => {
         height: playerBounds.height,
         hasClimbed: true,
         alive: true,
+        fastFalling: false,
       },
       [
         {
@@ -128,6 +138,97 @@ describe("M2 systems", () => {
       [baseEnemy],
     );
     expect(tieH.outcomes).toEqual(["died:spike"]);
+  });
+
+  it("requires fast-fall stomp to defeat rare helmeted enemies and preserves spike priority", () => {
+    const normalStomp = createCollisionHarness();
+    normalStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 100,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 240,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+      },
+      [],
+      [helmetEnemy],
+    );
+    expect(normalStomp.outcomes).toEqual(["died:enemy"]);
+
+    const fastStomp = createCollisionHarness();
+    fastStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 100,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 600,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: true,
+      },
+      [],
+      [helmetEnemy],
+    );
+    expect(fastStomp.outcomes).toEqual(["stomp:2"]);
+
+    const fastSide = createCollisionHarness();
+    fastSide.resolve(
+      {
+        type: "playerMoved",
+        x: 100 - playerBounds.width + 8,
+        y: 300,
+        prevY: 300,
+        vx: 100,
+        vy: 400,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: true,
+      },
+      [],
+      [helmetEnemy],
+    );
+    expect(fastSide.outcomes).toEqual(["died:enemy"]);
+
+    const spikeTie = createCollisionHarness();
+    spikeTie.resolve(
+      {
+        type: "playerMoved",
+        x: 100,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 600,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: true,
+      },
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 280,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+      ],
+      [helmetEnemy],
+    );
+    expect(spikeTie.outcomes).toEqual(["died:spike"]);
   });
 
   it("reverses patrol enemies at host platform edges and removes stomped enemies", () => {
@@ -203,6 +304,7 @@ describe("M2 systems", () => {
       height: 36,
       hasClimbed: true,
       alive: true,
+      fastFalling: false,
     });
     loop.emit({ type: "scoreUpdated", score: 60 });
     for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
@@ -220,6 +322,7 @@ describe("M2 systems", () => {
       height: 36,
       hasClimbed: true,
       alive: true,
+      fastFalling: false,
     });
     loop.emit({ type: "camera" });
     const peakTop = top;
@@ -237,6 +340,7 @@ describe("M2 systems", () => {
       height: 36,
       hasClimbed: true,
       alive: true,
+      fastFalling: false,
     });
     loop.emit({ type: "camera" });
     expect(top).toBe(peakTop);

@@ -143,9 +143,12 @@ export class CollisionResolver {
       ) {
         continue;
       }
-      const isStomp =
+      const isTopStomp =
         player.vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx;
-      if (isStomp && (!stompedEnemy || enemy.y < stompedEnemy.y)) {
+      // Helmeted enemies deflect regular stomps and require an active fast-fall slam.
+      const canDefeat =
+        isTopStomp && (enemy.kind !== "helmet" || player.fastFalling);
+      if (canDefeat && (!stompedEnemy || enemy.y < stompedEnemy.y)) {
         stompedEnemy = enemy;
       } else {
         enemyHit = true;
@@ -192,6 +195,7 @@ export class CollisionResolver {
         type: "enemyStomped",
         enemyId: stompedEnemy.id,
         enemyTop: stompedEnemy.y,
+        enemyKind: stompedEnemy.kind,
       });
       return;
     }

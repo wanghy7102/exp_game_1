@@ -112,7 +112,8 @@ export class Player {
     if (!this.grounded && this.coyoteTicks > 0) this.coyoteTicks--;
     if (this.jumpBufferTicks > 0) this.jumpBufferTicks--;
     this.updateHorizontalVelocity();
-    this.updateVerticalVelocity();
+    const fastFalling = !this.grounded && this.input.fastFall;
+    this.updateVerticalVelocity(fastFalling);
     this.integratePosition();
     this.grounded = false;
     loop.emit({
@@ -126,6 +127,7 @@ export class Player {
       height: playerBounds.height,
       hasClimbed: this.hasClimbed,
       alive: this.alive,
+      fastFalling,
     });
   }
 
@@ -164,8 +166,7 @@ export class Player {
   }
 
   /** Apply gravity (accelerated during airborne fast-fall) and clamp fall speed. */
-  private updateVerticalVelocity() {
-    const fastFalling = !this.grounded && this.input.fastFall;
+  private updateVerticalVelocity(fastFalling: boolean) {
     const gravity = fastFalling
       ? gravityPxPerSec2 * fastFallGravityMultiplier
       : gravityPxPerSec2;

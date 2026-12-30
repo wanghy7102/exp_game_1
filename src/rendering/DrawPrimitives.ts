@@ -1,45 +1,13 @@
 import type Phaser from "phaser";
 import { viewport, wallWidthPx } from "../config";
 import type { Enemy, Events, Platform } from "../events/types";
+import { palette } from "./palette";
 
-export const palette = {
-  background: 0x0e192b,
-  masonry: 0x132238,
-  blockLine: 0x1b2e4b,
-  majorBlockLine: 0x2f4f7d,
-  wallBase: 0x243b5e,
-  wallMortar: 0x16263f,
-  wallEdge: 0x5c85b8,
-  platformFill: 0x8ea9c4,
-  platformShadow: 0x4f6885,
-  platformCap: 0xdbe9f7,
-  bouncyFill: 0x1f6b4b,
-  bouncyCap: 0x62f5a9,
-  bouncyCoil: 0xd8ffe8,
-  dangerousFill: 0x631f28,
-  dangerousStripe: 0xff6b6b,
-  spikeBase: 0xd4dbe3,
-  spikeTip: 0xffe4e4,
-  enemyBody: 0xe67e36,
-  enemyShadow: 0xa14d1c,
-  enemyCrown: 0xffd166,
-  enemyEye: 0x140d09,
-  playerBody: 0x72ebd9,
-  playerShade: 0x3ba89a,
-  playerTuft: 0xb7fff4,
-  playerDead: 0x7e8f9e,
-  playerEye: 0x081321,
-  checkpointCap: 0xffd166,
-  flagPole: 0xdbe9f7,
-  flagInactive: 0x5c85b8,
-  flagActive: 0x62f5a9,
-  dangerBand: 0x4d1720,
-  dangerLine: 0xff6b6b,
-  dust: 0xb7cde4,
-} as const;
+export { palette };
 
 export const spikeHeightPx = 9;
 export const checkpointFlagHeightPx = 32;
+const helmetTopOffsetPx = 5;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
 const brickHeightPx = 20;
@@ -137,7 +105,56 @@ export function drawDangerousPlatform(
   }
 }
 
-/** Draw patrolling enemies with stompable crown, directional eyes, and animated feet. */
+/** Draw a stepped metallic steel helmet and red crest atop a helmeted enemy. */
+function drawEnemyHelmet(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  width: number,
+) {
+  g.fillStyle(palette.helmetRim).fillRect(x - 1, y + 3, width + 2, 4);
+  g.fillStyle(palette.helmetShell).fillRect(x + 1, y - 2, width - 2, 6);
+  g.fillStyle(palette.helmetHighlight).fillRect(x + 4, y - 1, 6, 3);
+  g.fillStyle(palette.helmetCrest).fillRect(x + width / 2 - 2, y - 5, 4, 4);
+}
+
+/** Draw one patrolling enemy with gold crown or metallic helmet and stride animation. */
+function drawSingleEnemy(
+  g: Phaser.GameObjects.Graphics,
+  enemy: Enemy,
+  x: number,
+  y: number,
+) {
+  g.fillStyle(palette.enemyShadow).fillRect(
+    x,
+    y + enemy.height - 5,
+    enemy.width,
+    5,
+  );
+  g.fillStyle(palette.enemyBody).fillRect(
+    x,
+    y + 3,
+    enemy.width,
+    enemy.height - 6,
+  );
+  if (enemy.kind === "helmet") drawEnemyHelmet(g, x, y, enemy.width);
+  else g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
+  const stride = Math.round(enemy.x / 6) % 2 === 0 ? 1 : 0;
+  g.fillStyle(palette.enemyShadow)
+    .fillRect(x + 3, y + enemy.height - 4 + stride, 6, 4 - stride)
+    .fillRect(
+      x + enemy.width - 9,
+      y + enemy.height - 3 - stride,
+      6,
+      3 + stride,
+    );
+  const shift = Math.sign(enemy.vx) * 2;
+  g.fillStyle(palette.enemyEye)
+    .fillRect(x + 6 + shift, y + 8, 4, 4)
+    .fillRect(x + 18 + shift, y + 8, 4, 4);
+}
+
+/** Draw all visible patrolling enemies with crown or helmet and animated feet. */
 export function drawEnemies(
   g: Phaser.GameObjects.Graphics,
   enemies: readonly Enemy[],
@@ -148,33 +165,12 @@ export function drawEnemies(
   for (const enemy of enemies) {
     const x = Math.round(enemy.x) + sx;
     const y = Math.round(enemy.y - cameraTop) + sy;
-    if (y + enemy.height < 0 || y > viewport.height) continue;
-    g.fillStyle(palette.enemyShadow).fillRect(
-      x,
-      y + enemy.height - 5,
-      enemy.width,
-      5,
-    );
-    g.fillStyle(palette.enemyBody).fillRect(
-      x,
-      y + 3,
-      enemy.width,
-      enemy.height - 6,
-    );
-    g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
-    const stride = Math.round(enemy.x / 6) % 2 === 0 ? 1 : 0;
-    g.fillStyle(palette.enemyShadow)
-      .fillRect(x + 3, y + enemy.height - 4 + stride, 6, 4 - stride)
-      .fillRect(
-        x + enemy.width - 9,
-        y + enemy.height - 3 - stride,
-        6,
-        3 + stride,
-      );
-    const shift = Math.sign(enemy.vx) * 2;
-    g.fillStyle(palette.enemyEye)
-      .fillRect(x + 6 + shift, y + 8, 4, 4)
-      .fillRect(x + 18 + shift, y + 8, 4, 4);
+    if (
+      y + enemy.height < -helmetTopOffsetPx ||
+      y - helmetTopOffsetPx > viewport.height
+    )
+      continue;
+    drawSingleEnemy(g, enemy, x, y);
   }
 }
 

@@ -3,6 +3,8 @@ export type ClimberAction =
 
 export type PlatformKind = "normal" | "bouncy" | "dangerous" | "checkpoint";
 
+export type EnemyKind = "patrol" | "helmet";
+
 export type FixtureMode = "bouncy" | "dangerous" | "stomp";
 
 export interface Platform {
@@ -23,6 +25,7 @@ export interface Enemy {
   readonly vx: number;
   readonly minX: number;
   readonly maxX: number;
+  readonly kind: EnemyKind;
 }
 
 export interface InputSnapshot {
@@ -63,6 +66,7 @@ export type Events = {
     height: number;
     hasClimbed: boolean;
     alive: boolean;
+    fastFalling: boolean;
   };
   playerJumped: { type: "playerJumped"; x: number; y: number };
   playerLanded: {
@@ -76,7 +80,12 @@ export type Events = {
     platformId: number;
     platformTop: number;
   };
-  enemyStomped: { type: "enemyStomped"; enemyId: number; enemyTop: number };
+  enemyStomped: {
+    type: "enemyStomped";
+    enemyId: number;
+    enemyTop: number;
+    enemyKind?: EnemyKind;
+  };
   playerSettled: {
     type: "playerSettled";
     x: number;

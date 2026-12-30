@@ -60,6 +60,20 @@ export class GameRenderer {
     };
   }
 
+  /** Play dust/spark bursts and shake for a defeated patrol or helmeted enemy. */
+  private onEnemyStomped(enemyTop: number, enemyKind?: "patrol" | "helmet") {
+    const heavy = enemyKind === "helmet";
+    this.effects.shake(heavy ? 5 : 4, heavy ? 9 : 7);
+    const color = heavy ? palette.helmetHighlight : palette.enemyCrown;
+    this.effects.burst(
+      this.lastPlayerCenterX,
+      enemyTop,
+      color,
+      heavy ? 10 : 7,
+      heavy ? 130 : 110,
+    );
+  }
+
   /** Connect motion preferences and gameplay fact events to VisualEffects. */
   private subscribeEffects(loop: EventLoop<Events>) {
     const fx = this.effects;
@@ -92,10 +106,9 @@ export class GameRenderer {
         fx.triggerBounce(platformId);
         fx.burst(this.lastPlayerCenterX, platformTop, palette.bouncyCap, 6, 95);
       }),
-      loop.on("enemyStomped", ({ enemyTop }) => {
-        fx.shake(4, 7);
-        fx.burst(this.lastPlayerCenterX, enemyTop, palette.enemyCrown, 7, 110);
-      }),
+      loop.on("enemyStomped", ({ enemyTop, enemyKind }) =>
+        this.onEnemyStomped(enemyTop, enemyKind),
+      ),
       loop.on("playerDied", () => fx.reset()),
     ]);
   }

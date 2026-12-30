@@ -11,6 +11,7 @@
   - **Bouncy** pad: `#1f6b4b`, cap `#62f5a9`, chevron `#d8ffe8`
   - **Dangerous** spikes: base `#631f28`, stripes `#ff6b6b`, spikes `#d4dbe3` / tips `#ffe4e4`
   - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
+  - **Helmeted enemy (rare):** same body/eyes plus metallic steel helmet `#9fb3c8`, specular highlight `#e6f0fa`, dark rim `#4b5d73`, red top crest `#ff6b6b`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
   - **Checkpoint deck & flag:** Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), pole `#dbe9f7`, finial `#ffd166`, inactive pennant `#5c85b8`, active pennant `#62f5a9`
   - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
@@ -22,6 +23,7 @@
 - **Bouncy:** Spring cap with upward chevron signifier and brief compression flash on bounce.
 - **Dangerous:** Alternating vertical hazard bars topped with sharp upward triangles (`9 px` protruding visual tips give intentional upward hitbox forgiveness above `platform.y`).
 - **Patrol enemy:** Flat bright crown indicating stompable top, animated alternating feet, directional eyes.
+- **Helmeted enemy (rare):** Stepped metallic steel dome with bright specular highlight and red top crest signifying that a fast-fall slam is required to defeat it.
 - **Player:** Vertical explorer silhouette with eyes tracking velocity and speed lines during fast-fall.
 
 ## Motion limits
