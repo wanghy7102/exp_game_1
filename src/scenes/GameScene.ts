@@ -60,6 +60,8 @@ export class GameScene extends Phaser.Scene {
   private session?: GameSession;
   private screen: Screen = "title";
   private runCount = 0;
+  private activeSeed = defaultSeed;
+  private checkpointBlock = 0;
   private inFrame = false;
 
   /** Build a fresh simulation, wire adapters, and register full teardown. */
@@ -70,6 +72,8 @@ export class GameScene extends Phaser.Scene {
     this.session = new GameSession(loop);
     this.screen = "title";
     this.runCount = 0;
+    this.activeSeed = defaultSeed;
+    this.checkpointBlock = 0;
     this.inFrame = false;
 
     let bestScore = readLocalRanking(rankingLimit)[0] ?? 0;
@@ -114,25 +118,29 @@ export class GameScene extends Phaser.Scene {
       ctx.sfx.setPaused(next !== "playing");
       if (!this.inFrame) ctx.loop.emitPhases({ type: "render" });
     };
-    const goTo = (next: Screen, resetRun = false) => {
+    const goTo = (next: Screen, mode: "keep" | "fresh" | "checkpoint") => {
       ctx.sfx.playUi();
-      if (resetRun) {
+      if (mode === "fresh" || mode === "checkpoint") {
         ctx.input.clear();
         this.session?.reset();
-        this.emitRestart(ctx.loop, true);
+        const startBlock = mode === "checkpoint" ? this.checkpointBlock : 0;
+        if (mode === "fresh") this.checkpointBlock = 0;
+        this.emitRestart(ctx.loop, mode === "fresh", startBlock);
       } else if (next === "title") {
+        this.checkpointBlock = 0;
         this.emitRestart(ctx.loop, false);
       }
       setScreen(next);
     };
     return {
       setScreen,
-      startRun: () => goTo("playing", true),
-      resume: () => goTo("playing"),
-      goTitle: () => goTo("title"),
+      startRun: () => goTo("playing", "fresh"),
+      continueCheckpoint: () => goTo("playing", "checkpoint"),
+      resume: () => goTo("playing", "keep"),
+      goTitle: () => goTo("title", "keep"),
       togglePause: () => {
         if (this.screen === "playing" || this.screen === "paused") {
-          goTo(this.screen === "playing" ? "paused" : "playing");
+          goTo(this.screen === "playing" ? "paused" : "playing", "keep");
         }
       },
       getBest: ctx.getBest,
@@ -140,11 +148,18 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
-  /** Emit a restart event using a deterministic seed and optional dev fixture. */
-  private emitRestart(loop: EventLoop<Events>, advance: boolean) {
+  /** Emit a restart event using the active/next seed, optional checkpoint block, and fixture. */
+  private emitRestart(
+    loop: EventLoop<Events>,
+    advance: boolean,
+    startBlock = 0,
+  ) {
+    const seed = startBlock > 0 ? this.activeSeed : this.nextSeed(advance);
+    this.activeSeed = seed;
     loop.emit({
       type: "restart",
-      seed: this.nextSeed(advance),
+      seed,
+      startBlock,
       fixture: readActiveFixture(),
     });
   }
@@ -179,6 +194,9 @@ export class GameScene extends Phaser.Scene {
       this.wireInput(loop, input, dom, handlers, onBlurPause),
       wireGamePreferences(loop, dom),
       wireUiAndRanking(loop, dom, rankingLimit, handlers),
+      loop.on("checkpointReached", ({ block }) => {
+        this.checkpointBlock = block;
+      }),
       import.meta.env.DEV && import.meta.env.MODE === "browser-test"
         ? gameProbe(loop, this.game.canvas, () => this.screen)
         : () => undefined,
@@ -206,6 +224,10 @@ export class GameScene extends Phaser.Scene {
       wireGlobalShortcuts(
         () => this.screen,
         handlers.startRun,
+        () => {
+          if (this.checkpointBlock > 0) handlers.continueCheckpoint();
+          else handlers.startRun();
+        },
         handlers.togglePause,
       ),
       loop.on("input", () =>

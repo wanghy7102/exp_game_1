@@ -1,7 +1,7 @@
 export type ClimberAction =
   "moveLeft" | "moveRight" | "jump" | "fastFall" | "pause";
 
-export type PlatformKind = "normal" | "bouncy" | "dangerous";
+export type PlatformKind = "normal" | "bouncy" | "dangerous" | "checkpoint";
 
 export type FixtureMode = "bouncy" | "dangerous" | "stomp";
 
@@ -36,7 +36,12 @@ export interface InputSnapshot {
 export type DeathReason = "fall" | "spike" | "enemy";
 
 export type Events = {
-  restart: { type: "restart"; seed: number; fixture?: FixtureMode };
+  restart: {
+    type: "restart";
+    seed: number;
+    fixture?: FixtureMode;
+    startBlock?: number;
+  };
   advance: { type: "advance" };
   input: { type: "input" };
   move: { type: "move" };
@@ -97,6 +102,7 @@ export type Events = {
   enemiesAdded: { type: "enemiesAdded"; enemies: readonly Enemy[] };
   enemiesSnapshot: { type: "enemiesSnapshot"; enemies: readonly Enemy[] };
   scoreUpdated: { type: "scoreUpdated"; score: number };
+  checkpointReached: { type: "checkpointReached"; block: number; y: number };
   motionPreference: { type: "motionPreference"; reduced: boolean };
   audioMuteChanged: { type: "audioMuteChanged"; muted: boolean };
   renderPlayer: {

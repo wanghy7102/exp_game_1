@@ -1,13 +1,18 @@
-import { blockHeightPx, startBaselineY } from "../config";
+import {
+  blockHeightPx,
+  checkpointIntervalBlocks,
+  startBaselineY,
+} from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
 
 /**
- * Tracks monotonic vertical climbing score: one block higher = +1 score.
- * Descending or revisiting previously reached blocks never changes score.
+ * Tracks monotonic vertical climbing score (one block higher = +1 score)
+ * and emits checkpointReached at every 50-block milestone.
  */
 export class ScoreTracker {
   private peakBlock = 0;
+  private checkpointBlock = 0;
   private score = 0;
   private latestFeetY = startBaselineY;
   private alive = true;
@@ -15,7 +20,7 @@ export class ScoreTracker {
   /** Subscribe to restart, player state, score phase, and render. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", () => this.reset(loop)),
+      loop.on("restart", ({ startBlock }) => this.reset(loop, startBlock ?? 0)),
       loop.on("playerMoved", ({ y, height }) => {
         this.latestFeetY = y + height;
       }),
@@ -32,25 +37,38 @@ export class ScoreTracker {
     ]);
   }
 
-  /** Reset score and peak block height for a new run. */
-  private reset(loop: EventLoop<Events>) {
-    this.peakBlock = 0;
-    this.score = 0;
-    this.latestFeetY = startBaselineY;
+  /** Reset score, peak height, and checkpoint state for a new run or respawn. */
+  private reset(loop: EventLoop<Events>, startBlock: number) {
+    this.peakBlock = startBlock;
+    this.score = startBlock;
+    this.checkpointBlock =
+      Math.floor(startBlock / checkpointIntervalBlocks) *
+      checkpointIntervalBlocks;
+    this.latestFeetY = startBaselineY - startBlock * blockHeightPx;
     this.alive = true;
-    loop.emit({ type: "scoreUpdated", score: 0 });
+    loop.emit({ type: "scoreUpdated", score: startBlock });
   }
 
-  /** Advance score only when the player climbs into a strictly higher block row while alive. */
+  /** Advance score and emit checkpointReached only while alive on strictly higher blocks. */
   private updateScore(loop: EventLoop<Events>) {
     if (!this.alive) return;
     const currentBlock = Math.floor(
       (startBaselineY - this.latestFeetY) / blockHeightPx,
     );
-    if (currentBlock > this.peakBlock) {
-      this.peakBlock = currentBlock;
-      this.score = this.peakBlock;
-      loop.emit({ type: "scoreUpdated", score: this.score });
+    if (currentBlock <= this.peakBlock) return;
+    this.peakBlock = currentBlock;
+    this.score = this.peakBlock;
+    loop.emit({ type: "scoreUpdated", score: this.score });
+    const reachedCheckpoint =
+      Math.floor(this.peakBlock / checkpointIntervalBlocks) *
+      checkpointIntervalBlocks;
+    if (reachedCheckpoint > this.checkpointBlock) {
+      this.checkpointBlock = reachedCheckpoint;
+      loop.emit({
+        type: "checkpointReached",
+        block: reachedCheckpoint,
+        y: startBaselineY - reachedCheckpoint * blockHeightPx,
+      });
     }
   }
 }

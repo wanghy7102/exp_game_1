@@ -78,6 +78,7 @@ export class SoundEffects {
         if (impactVy >= hardLandingVyPxPerSec) this.playGameplayCue("land");
       }),
       loop.on("enemyStomped", () => this.playGameplayCue("stomp")),
+      loop.on("checkpointReached", () => this.playGameplayCue("checkpoint")),
       loop.on("playerDied", () => this.playStandaloneCue("die")),
       loop.on("scoreUpdated", ({ score }) => {
         if (

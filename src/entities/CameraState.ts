@@ -1,4 +1,5 @@
 import {
+  blockHeightPx,
   cameraConfig,
   playerBounds,
   startBaselineY,
@@ -20,7 +21,7 @@ export class CameraState {
   /** Subscribe to restart, player state, camera, death, and render events. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", () => this.reset(loop)),
+      loop.on("restart", ({ startBlock }) => this.reset(loop, startBlock ?? 0)),
       loop.on("playerMoved", ({ y }) => {
         this.latestPlayerY = y;
       }),
@@ -34,10 +35,11 @@ export class CameraState {
     ]);
   }
 
-  /** Anchor camera at the starting tower bottom and broadcast its bounds. */
-  private reset(loop: EventLoop<Events>) {
-    this.top = 0;
-    this.latestPlayerY = startBaselineY - playerBounds.height;
+  /** Anchor camera at the starting tower bottom or checkpoint floor and broadcast bounds. */
+  private reset(loop: EventLoop<Events>, startBlock: number) {
+    this.top = startBlock === 0 ? 0 : -startBlock * blockHeightPx;
+    this.latestPlayerY =
+      startBaselineY - startBlock * blockHeightPx - playerBounds.height;
     this.alive = true;
     this.emitUpdate(loop);
   }

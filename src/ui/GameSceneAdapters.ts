@@ -45,10 +45,11 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Wire fresh Escape pause/resume and Enter start/restart shortcuts. */
+/** Wire fresh Escape pause/resume and Enter start/continue shortcuts. */
 export function wireGlobalShortcuts(
   getScreen: () => Screen,
   startRun: () => void,
+  onGameoverEnter: () => void,
   togglePause: () => void,
 ) {
   const onGlobalKey = (e: KeyboardEvent) => {
@@ -64,7 +65,8 @@ export function wireGlobalShortcuts(
       !isInteractiveTarget(e.target);
     if (e.code === "Enter" && canStart) {
       e.preventDefault();
-      startRun();
+      if (screen === "gameover") onGameoverEnter();
+      else startRun();
     }
   };
   window.addEventListener("keydown", onGlobalKey);

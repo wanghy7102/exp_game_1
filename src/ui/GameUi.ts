@@ -6,6 +6,8 @@ export interface GameDom {
   readonly panels: ReadonlyMap<Screen, HTMLElement>;
   readonly hudScore: HTMLElement;
   readonly hudBest: HTMLElement;
+  readonly hudCheckpoint: HTMLElement;
+  readonly hudCheckpointValue: HTMLElement;
   readonly titleBest: HTMLElement;
   readonly finalScore: HTMLElement;
   readonly newBestBadge: HTMLElement;
@@ -15,6 +17,7 @@ export interface GameDom {
   readonly resumeButton: HTMLButtonElement;
   readonly pausedRestartButton: HTMLButtonElement;
   readonly pausedTitleButton: HTMLButtonElement;
+  readonly gameoverCheckpointButton: HTMLButtonElement;
   readonly gameoverRestartButton: HTMLButtonElement;
   readonly gameoverTitleButton: HTMLButtonElement;
   readonly muteButtons: readonly HTMLButtonElement[];
@@ -38,6 +41,16 @@ function buttonById(id: string): HTMLButtonElement {
   return element;
 }
 
+/** Query the four on-screen mobile touch control bindings. */
+function queryTouchBindings(): ReadonlyMap<HTMLElement, ClimberAction> {
+  return new Map<HTMLElement, ClimberAction>([
+    [buttonById("touch-left"), "moveLeft"],
+    [buttonById("touch-right"), "moveRight"],
+    [buttonById("touch-jump"), "jump"],
+    [buttonById("touch-fastfall"), "fastFall"],
+  ]);
+}
+
 /** Query and validate all DOM elements owned by GameScene. */
 export function queryGameDom(): GameDom {
   return {
@@ -49,6 +62,8 @@ export function queryGameDom(): GameDom {
     ]),
     hudScore: byId("hud-score"),
     hudBest: byId("hud-best"),
+    hudCheckpoint: byId("hud-checkpoint"),
+    hudCheckpointValue: byId("hud-checkpoint-value"),
     titleBest: byId("title-best"),
     finalScore: byId("final-score"),
     newBestBadge: byId("new-best"),
@@ -58,6 +73,7 @@ export function queryGameDom(): GameDom {
     resumeButton: buttonById("btn-resume"),
     pausedRestartButton: buttonById("btn-restart-paused"),
     pausedTitleButton: buttonById("btn-title-paused"),
+    gameoverCheckpointButton: buttonById("btn-checkpoint-gameover"),
     gameoverRestartButton: buttonById("btn-restart-gameover"),
     gameoverTitleButton: buttonById("btn-title-gameover"),
     muteButtons: [
@@ -70,12 +86,7 @@ export function queryGameDom(): GameDom {
       buttonById("btn-motion-paused"),
     ],
     touchToggleButton: buttonById("btn-touch-title"),
-    touchBindings: new Map<HTMLElement, ClimberAction>([
-      [buttonById("touch-left"), "moveLeft"],
-      [buttonById("touch-right"), "moveRight"],
-      [buttonById("touch-jump"), "jump"],
-      [buttonById("touch-fastfall"), "fastFall"],
-    ]),
+    touchBindings: queryTouchBindings(),
   };
 }
 
@@ -99,6 +110,16 @@ export function syncMotionButtons(dom: GameDom, reduced: boolean) {
     button.setAttribute("aria-pressed", String(reduced));
     button.textContent = reduced ? "Motion: Reduced" : "Motion: Full";
   }
+}
+
+/** Update checkpoint HUD badge and Game Over Continue button visibility. */
+export function syncCheckpointUi(dom: GameDom, block: number) {
+  const active = block > 0;
+  dom.hudCheckpoint.hidden = !active;
+  dom.hudCheckpointValue.textContent = String(block);
+  dom.gameoverCheckpointButton.hidden = !active;
+  dom.gameoverCheckpointButton.textContent = `Continue (Block ${block})`;
+  dom.gameoverRestartButton.classList.toggle("secondary", active);
 }
 
 /** Update visible best-score badges on Title and Playing HUD. */
