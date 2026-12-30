@@ -46,7 +46,22 @@ export class SoundEffects {
       window.addEventListener("pointerdown", unlock, { passive: true });
       window.addEventListener("keydown", unlock);
     }
-    const offEvents = combineUnsubscribes([
+    const offEvents = this.subscribeEvents(loop);
+    return () => {
+      this.closed = true;
+      offEvents();
+      if (hasWindow) {
+        window.removeEventListener("pointerdown", unlock);
+        window.removeEventListener("keydown", unlock);
+      }
+      this.stopStandaloneCues();
+      this.manager.dispose();
+    };
+  }
+
+  /** Map EventLoop gameplay facts and audio preferences onto sound cues. */
+  private subscribeEvents(loop: EventLoop<Events>) {
+    return combineUnsubscribes([
       loop.on("audioMuteChanged", ({ muted }) => {
         this.muted = muted;
         this.manager.setMuted(muted);
@@ -75,16 +90,6 @@ export class SoundEffects {
         }
       }),
     ]);
-    return () => {
-      this.closed = true;
-      offEvents();
-      if (hasWindow) {
-        window.removeEventListener("pointerdown", unlock);
-        window.removeEventListener("keydown", unlock);
-      }
-      this.stopStandaloneCues();
-      this.manager.dispose();
-    };
   }
 
   /** Activate audio playback from a user gesture. */

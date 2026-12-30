@@ -108,3 +108,29 @@ test("mobile touch layout renders buttons >= 44px and persists preferences and b
     await context.close();
   }
 });
+
+test("honors OS prefers-reduced-motion default and persists manual override", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 960, height: 800 },
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto("http://127.0.0.1:4173/");
+    await expect(
+      page.getByRole("button", { name: "Motion: Reduced" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Motion: Reduced" }).click();
+    await expect(
+      page.getByRole("button", { name: "Motion: Full" }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Motion: Full" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

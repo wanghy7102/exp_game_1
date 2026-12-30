@@ -71,49 +71,66 @@ export function wireGlobalShortcuts(
   return () => window.removeEventListener("keydown", onGlobalKey);
 }
 
+/** Attach click listeners for mute, reduced-motion, and touch toggle buttons. */
+function bindPreferenceButtons(
+  dom: GameDom,
+  onToggleMute: () => void,
+  onToggleMotion: () => void,
+  onToggleTouch: () => void,
+) {
+  return [
+    ...dom.muteButtons.map((btn) => onClick(btn, onToggleMute)),
+    ...dom.motionButtons.map((btn) => onClick(btn, onToggleMotion)),
+    onClick(dom.touchToggleButton, onToggleTouch),
+  ];
+}
+
+/** Emit mute preference change and sync mute buttons without touching motion. */
+function applyMuteState(loop: EventLoop<Events>, dom: GameDom, muted: boolean) {
+  syncMuteButtons(dom, muted);
+  loop.emit({ type: "audioMuteChanged", muted });
+}
+
+/** Subscribe to OS/override motion state and sync motion buttons and EventLoop. */
+function applyMotionState(
+  loop: EventLoop<Events>,
+  dom: GameDom,
+  reducedMotion: boolean | null,
+  previousStop: () => void,
+) {
+  previousStop();
+  return watchMotion(reducedMotion, (reduced) => {
+    syncMotionButtons(dom, reduced);
+    loop.emit({ type: "motionPreference", reduced });
+  });
+}
+
 /** Wire persistent mute, OS-default reduced motion, and touch control toggle. */
 export function wireGamePreferences(loop: EventLoop<Events>, dom: GameDom) {
   const store = preferences();
   let prefs = store.read();
   let touchVisible = detectTouchDefault();
   let stopMotion: () => void = () => undefined;
-
-  const applyMotion = () => {
-    stopMotion();
-    stopMotion = watchMotion(prefs.reducedMotion, (reduced) => {
-      syncMotionButtons(dom, reduced);
-      loop.emit({ type: "motionPreference", reduced });
-    });
-  };
-  const applyMute = () => {
-    syncMuteButtons(dom, prefs.muted);
-    loop.emit({ type: "audioMuteChanged", muted: prefs.muted });
-  };
-  const updatePrefs = (patch: Partial<typeof prefs>) => {
-    prefs = { ...prefs, ...patch };
+  const setMute = () => {
+    prefs = { ...prefs, muted: !prefs.muted };
     store.write(prefs);
+    applyMuteState(loop, dom, prefs.muted);
   };
-  applyMute();
-  applyMotion();
+  const setMotion = () => {
+    const current = prefs.reducedMotion ?? readOsReducedMotion();
+    prefs = { ...prefs, reducedMotion: !current };
+    store.write(prefs);
+    stopMotion = applyMotionState(loop, dom, prefs.reducedMotion, stopMotion);
+  };
+  const setTouch = () => {
+    touchVisible = !touchVisible;
+    applyTouchVisibility(dom, touchVisible);
+  };
+  applyMuteState(loop, dom, prefs.muted);
+  stopMotion = applyMotionState(loop, dom, prefs.reducedMotion, stopMotion);
   applyTouchVisibility(dom, touchVisible);
   return combineUnsubscribes([
     () => stopMotion(),
-    ...dom.muteButtons.map((btn) =>
-      onClick(btn, () => {
-        updatePrefs({ muted: !prefs.muted });
-        applyMute();
-      }),
-    ),
-    ...dom.motionButtons.map((btn) =>
-      onClick(btn, () => {
-        const current = prefs.reducedMotion ?? readOsReducedMotion();
-        updatePrefs({ reducedMotion: !current });
-        applyMotion();
-      }),
-    ),
-    onClick(dom.touchToggleButton, () => {
-      touchVisible = !touchVisible;
-      applyTouchVisibility(dom, touchVisible);
-    }),
+    ...bindPreferenceButtons(dom, setMute, setMotion, setTouch),
   ]);
 }

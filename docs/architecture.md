@@ -12,7 +12,7 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`).
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
 
-After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) draws the frame. Dispose every subscription on teardown.
+After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) + [DrawPrimitives](../src/rendering/DrawPrimitives.ts) draw the frame. Dispose every subscription on teardown.
 
 [EventLoop](../src/events/EventLoop.ts) drains synchronous FIFO reactions before each phase. On failure it discards both queues and rethrows. State changes are not rolled back. Recreate the session after a fatal error.
 
@@ -24,7 +24,7 @@ Choose only needed adapters in scene wiring. Route intents through the event loo
 
 - `src/platform/ports.ts` declares input and storage contracts. Achievement and leaderboard providers are optional.
 - `src/input/KeyboardAdapter.ts` maps physical codes and resets aliases on blur. `InputManager` buffers fresh actions. Clear it on pause, focus loss, resume and restart. Suspend simulation explicitly and never auto-resume on focus.
-- `src/ui/ScreenManager.ts` presents one accessible panel at a time. `src/rendering/Viewport.ts` maps pointers to canvas units and observes motion preferences.
+- `src/ui/ScreenManager.ts` presents one accessible panel at a time; `src/ui/RankingAdapter.ts` owns HUD score updates, local top-5 persistence, and panel button bindings. `src/rendering/Viewport.ts` maps pointers to canvas units and observes motion preferences.
 - `src/storage/Preferences.ts` supports an OS motion default. `StorageAdapter` uses versioned keys, validation and memory fallback. `localRanking` reads before writing to see sequential tab updates. Concurrent writes are not atomic. Add migration tests when changing schemas.
 - `src/audio/AudioManager.ts` owns a music element and transient media cues for one scene. Activate from user input, connect mute to preferences, suspend on blur and dispose on shutdown.
 
