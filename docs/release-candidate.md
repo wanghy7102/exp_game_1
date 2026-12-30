@@ -29,7 +29,7 @@
   - Browser probe/teardown: `tests/browser/probe.spec.ts` (3 tests) confirms keyboard aliases, blur, fresh presses, screen transitions, and production probe restriction.
 - **Normal-play outcome, balance report and assisted coverage:**
   - 5-policy automated normal-play evaluation (`passive`, `beginner`, `average`, `expert`, `recovery`) across seeds `1..10` documented in [balance-review.md](balance-review.md) (`passive` strictly `0` score; `expert` `6/10` completion at `enemyUnlockTier = 5`, `enemyChance = 0.18`).
-  - M10 added owner-requested bouncy upward clearance (`4` tiers / `256 px` vertical, `28 px` horizontal margin), verified across 100 seeds plus incremental chunk parity and restart cleanup in `tests/unit/generator.test.ts`. Longer procedural Normal platforms (`96 px` or `32%` chance of `144–192 px`, #27, PR #28, `f22c0fe`) and 50-block full-width checkpoints with flagpoles and respawn continue (#30, PR #31, `e8b4253`) were added afterward. Note: M8 balance tables predate these post-M8 generator updates.
+  - M10 added owner-requested bouncy upward clearance (`4` tiers / `256 px` vertical, `28 px` horizontal margin), verified across 100 seeds plus incremental chunk parity and restart cleanup in `tests/unit/generator.test.ts`. Longer procedural Normal platforms (`96 px` or `32%` chance of `144–192 px`, #27, PR #28, `f22c0fe`) and full-width Normal-styled checkpoints with flagpoles and respawn continue (added every 50 blocks in #30, PR #31, `e8b4253`; updated to every 100 blocks afterward) were added afterward. Note: M8 balance tables predate these post-M8 generator updates.
   - Assisted fixture rehearsals (`?fixture=bouncy|dangerous|stomp`, `mode: "rehearsal"`) remain strictly separated from normal-play summaries and excluded from production builds.
 - **Visual review, asset rights and disclosure review:**
   - Original procedural pixel/geometric visuals, palette, non-color signifiers, motion limits, and PCM WAV synth cues documented in [art-direction.md](art-direction.md).
@@ -37,7 +37,7 @@
   - AI assistance disclosure: code, procedural visuals, synth audio, and docs generated with AI coding assistant under owner direction.
 - **Open issues, skipped tests, owner release decision and publication scope:**
   - **Skipped / unavailable checks:** real iOS/Android phones, physical tablet viewports, mobile browser dynamic chrome, physical speaker audio mix, and human long-climb (`score > 30`) playtests.
-  - **Known follow-up:** M8 balance tables predate M10 bouncy clearance (`990cea1`), longer Normal platforms (`f22c0fe`), and 50-block checkpoints (`e8b4253`); splitting enemy RNG into its own seeded stream and running `>= 50` seeds is optional future polish.
+  - **Known follow-up:** M8 balance tables predate M10 bouncy clearance (`990cea1`), longer Normal platforms (`f22c0fe`), and 100-block checkpoints; splitting enemy RNG into its own seeded stream and running `>= 50` seeds is optional future polish.
   - **Owner release decision & publication scope:** **Pending owner sign-off.** Do not push release tags (`v1.0.0`) or upload/publish externally (e.g., itch.io) without explicit owner authorization.
 - **Draft artifact verification and final links when available:**
   - Local unpublished itch.io listing pack verified in M12 (`distribution/itch/01.png`–`05.png`, `cover.png`, `Listing.txt`).

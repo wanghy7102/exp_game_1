@@ -12,7 +12,7 @@
   - **Dangerous** spikes: base `#631f28`, stripes `#ff6b6b`, spikes `#d4dbe3` / tips `#ffe4e4`
   - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
-  - **Checkpoint deck & flag:** deck `#2b5070`, shadow `#193148`, inactive trim `#ffd166`, pole `#dbe9f7`, inactive pennant `#5c85b8`, active trim/pennant `#62f5a9`
+  - **Checkpoint deck & flag:** Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), pole `#dbe9f7`, finial `#ffd166`, inactive pennant `#5c85b8`, active pennant `#62f5a9`
   - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
   - Dust particles: `#b7cde4`
 

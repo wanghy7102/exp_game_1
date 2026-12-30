@@ -39,7 +39,7 @@ All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: p
 - **Normal:** Safe solid ledge. Landing grounds the player, zeroes downward velocity, and refreshes jump availability. Procedural Normal ledges vary between standard (`96 px`) and longer ledges (**Proposed default:** `32%` chance of `144–192 px`) to provide varied landing and enemy-patrol spaces.
 - **Bouncy:** Landing from above immediately launches the player upward at boosted velocity without requiring a jump press, resetting coyote time and jump buffer.
 - **Dangerous:** Always-lethal spike platform. Any overlap with the player hitbox triggers instant 1-hit defeat (`playerDied`).
-- **Checkpoint (every 50 blocks):** Full-width safe stone deck spanning the entire playable screen (`[playableMinX, playableMaxX]`) with a checkpoint flagpole on top at center, zero spikes, and zero enemies. Reaching a new 50-block milestone activates its flag, plays a rising chime, shows `CP: N` in the HUD, and unlocks **Continue (Block N)** on Game Over (preserving the run seed and exact tower layout above that checkpoint).
+- **Checkpoint (every 100 blocks):** Full-width safe Normal-styled stone deck spanning the entire playable screen (`[playableMinX, playableMaxX]`) with a checkpoint flagpole on top at center, zero spikes, and zero enemies. Reaching a new 100-block milestone activates its flag, plays a rising chime, shows `CP: N` in the HUD, and unlocks **Continue (Block N)** on Game Over (preserving the run seed and exact tower layout above that checkpoint).
 
 ### Procedural generator reachability invariant
 

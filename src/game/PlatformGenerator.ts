@@ -39,7 +39,7 @@ const enemyChance = 0.18;
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
  * Every tier guarantees a reachable safe platform (Normal, Bouncy, or full-width
- * Checkpoint every 50 blocks), with Bouncy pads never beneath hazards or enemies.
+ * Checkpoint every 100 blocks), with Bouncy pads never beneath hazards or enemies.
  */
 export class PlatformGenerator {
   private rng = createRng(1);
