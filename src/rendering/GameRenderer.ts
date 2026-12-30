@@ -59,10 +59,14 @@ export class GameRenderer {
   private autoScrollActive = false;
   private platforms: readonly Platform[] = [];
   private enemies: readonly Enemy[] = [];
+  protected reducedMotion = false;
 
   /** Subscribe to render snapshots and redraw once renderPlayer arrives. */
   connect(loop: EventLoop<Events>, graphics: Phaser.GameObjects.Graphics) {
     return combineUnsubscribes([
+      loop.on("motionPreference", ({ reduced }) => {
+        this.reducedMotion = reduced;
+      }),
       loop.on("renderCamera", ({ top, autoScrollActive }) => {
         this.cameraTop = top;
         this.autoScrollActive = autoScrollActive;

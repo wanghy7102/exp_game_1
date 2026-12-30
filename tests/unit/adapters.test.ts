@@ -1,7 +1,11 @@
 import { it, expect, vi } from "vitest";
 import { InputManager } from "../../src/input/InputManager";
 import { AudioManager } from "../../src/audio/AudioManager";
-import { localRanking, StorageAdapter } from "../../src/storage/StorageAdapter";
+import {
+  localRanking,
+  readLocalRanking,
+  StorageAdapter,
+} from "../../src/storage/StorageAdapter";
 import { projectPointer } from "../../src/rendering/Viewport";
 it("buffers taps once and clears stale input", () => {
   const keys = new InputManager<string>();
@@ -47,6 +51,11 @@ it("preserves sequential cross-tab scores, ties and limits", async () => {
   await a.submit(1);
   expect(await b.submit(7)).toEqual([7, 3, 3]);
   await expect(b.submit(-1)).rejects.toThrow();
+  expect(readLocalRanking(3, store)).toEqual([7, 3, 3]);
+  expect(data).toBe("[7,3,3]");
+  expect(
+    readLocalRanking(3, { getItem: () => "{corrupt", setItem: () => {} }),
+  ).toEqual([]);
 });
 it("gates playback and tears down music and effects", () => {
   const media = () =>

@@ -97,6 +97,8 @@ export type Events = {
   enemiesAdded: { type: "enemiesAdded"; enemies: readonly Enemy[] };
   enemiesSnapshot: { type: "enemiesSnapshot"; enemies: readonly Enemy[] };
   scoreUpdated: { type: "scoreUpdated"; score: number };
+  motionPreference: { type: "motionPreference"; reduced: boolean };
+  audioMuteChanged: { type: "audioMuteChanged"; muted: boolean };
   renderPlayer: {
     type: "renderPlayer";
     x: number;

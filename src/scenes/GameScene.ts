@@ -5,13 +5,26 @@ import { connectClimberWorld } from "../game/ClimberWorld";
 import { GameSession } from "../game/GameSession";
 import { InputManager } from "../input/InputManager";
 import { keyboard } from "../input/KeyboardAdapter";
+import { touch } from "../input/TouchAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
+import { localRanking, readLocalRanking } from "../storage/StorageAdapter";
+import {
+  wireGamePreferences,
+  wireGlobalShortcuts,
+} from "../ui/GameSceneAdapters";
+import {
+  onClick,
+  queryGameDom,
+  renderRankingList,
+  syncBestScore,
+  type GameDom,
+  type Screen,
+} from "../ui/GameUi";
 import { screenManager } from "../ui/ScreenManager";
 import { gameProbe, readProbeFixture, readProbeSeed } from "./gameProbe";
 
-type Screen = "title" | "playing" | "paused" | "gameover";
-
 const defaultSeed = 104_729;
+const rankingLimit = 5;
 
 const keyBindings: ReadonlyMap<string, ClimberAction> = new Map([
   ["KeyA", "moveLeft"],
@@ -24,55 +37,7 @@ const keyBindings: ReadonlyMap<string, ClimberAction> = new Map([
   ["KeyS", "fastFall"],
   ["ArrowDown", "fastFall"],
   ["KeyP", "pause"],
-  ["Escape", "pause"],
 ]);
-
-interface SceneDom {
-  readonly panels: ReadonlyMap<Screen, HTMLElement>;
-  readonly hudScore: HTMLElement;
-  readonly finalScore: HTMLElement;
-  readonly playButton: HTMLButtonElement;
-  readonly pauseButton: HTMLButtonElement;
-  readonly resumeButton: HTMLButtonElement;
-  readonly pausedRestartButton: HTMLButtonElement;
-  readonly gameoverRestartButton: HTMLButtonElement;
-}
-
-/** Look up and validate required DOM elements for panels and controls. */
-function querySceneDom(): SceneDom {
-  const byId = (id: string): HTMLElement => {
-    const element = document.getElementById(id);
-    if (!element) throw new Error(`Missing required element #${id}`);
-    return element;
-  };
-  const buttonById = (id: string): HTMLButtonElement => {
-    const element = byId(id);
-    if (!(element instanceof HTMLButtonElement))
-      throw new Error(`Expected #${id} to be a button`);
-    return element;
-  };
-  return {
-    panels: new Map<Screen, HTMLElement>([
-      ["title", byId("screen-title")],
-      ["playing", byId("screen-playing")],
-      ["paused", byId("screen-paused")],
-      ["gameover", byId("screen-gameover")],
-    ]),
-    hudScore: byId("hud-score"),
-    finalScore: byId("final-score"),
-    playButton: buttonById("btn-play"),
-    pauseButton: buttonById("btn-pause"),
-    resumeButton: buttonById("btn-resume"),
-    pausedRestartButton: buttonById("btn-restart-paused"),
-    gameoverRestartButton: buttonById("btn-restart-gameover"),
-  };
-}
-
-/** Bind a DOM click handler and return its teardown callback. */
-function onClick(target: HTMLElement, handler: () => void) {
-  target.addEventListener("click", handler);
-  return () => target.removeEventListener("click", handler);
-}
 
 /** Read optional browser-test fixture mode strictly in dev fixture builds. */
 function readActiveFixture() {
@@ -82,8 +47,8 @@ function readActiveFixture() {
 }
 
 /**
- * Main Phaser scene connecting the pure EventLoop simulation,
- * keyboard adapter, accessible screen panels, renderer, and optional dev probe.
+ * Main Phaser scene connecting the pure EventLoop simulation, keyboard and
+ * touch adapters, preferences, local ranking persistence, renderer, and probe.
  */
 export class GameScene extends Phaser.Scene {
   private session?: GameSession;
@@ -93,7 +58,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Build a fresh simulation, wire adapters, and register full teardown. */
   create() {
-    const dom = querySceneDom();
+    const dom = queryGameDom();
     const loop = new EventLoop<Events>();
     const input = new InputManager<ClimberAction>();
     this.session = new GameSession(loop);
@@ -105,14 +70,12 @@ export class GameScene extends Phaser.Scene {
     const setScreen = (next: Screen) => {
       this.screen = next;
       show(next);
-      // GameSession.frame() already emits render once after its catch-up ticks.
       if (!this.inFrame) loop.emitPhases({ type: "render" });
     };
-    const emitRestart = (advance: boolean) => this.emitRestart(loop, advance);
     const startRun = () => {
       input.clear();
       this.session?.reset();
-      emitRestart(true);
+      this.emitRestart(loop, true);
       setScreen("playing");
     };
     const togglePause = () => {
@@ -127,40 +90,9 @@ export class GameScene extends Phaser.Scene {
       startRun,
       togglePause,
     );
-    emitRestart(false);
+    this.emitRestart(loop, false);
     setScreen("title");
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, disconnect);
-  }
-
-  /** Emit a restart event using a deterministic seed and optional dev fixture. */
-  private emitRestart(loop: EventLoop<Events>, advance: boolean) {
-    loop.emit({
-      type: "restart",
-      seed: this.nextSeed(advance),
-      fixture: readActiveFixture(),
-    });
-  }
-
-  /** Register simulation, renderer, input, UI, and gated probe subscriptions. */
-  private connectAll(
-    loop: EventLoop<Events>,
-    input: InputManager<ClimberAction>,
-    dom: SceneDom,
-    setScreen: (screen: Screen) => void,
-    startRun: () => void,
-    togglePause: () => void,
-  ) {
-    return combineUnsubscribes([
-      connectClimberWorld(loop),
-      new GameRenderer().connect(loop, this.add.graphics()),
-      this.wireInput(loop, input, togglePause, () => {
-        if (this.screen === "playing") setScreen("paused");
-      }),
-      this.wireUi(loop, dom, setScreen, startRun, togglePause),
-      import.meta.env.DEV && import.meta.env.MODE === "browser-test"
-        ? gameProbe(loop, this.game.canvas, () => this.screen)
-        : () => undefined,
-    ]);
   }
 
   /** Step the fixed-tick simulation only during active play. */
@@ -174,71 +106,150 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Emit a restart event using a deterministic seed and optional dev fixture. */
+  private emitRestart(loop: EventLoop<Events>, advance: boolean) {
+    loop.emit({
+      type: "restart",
+      seed: this.nextSeed(advance),
+      fixture: readActiveFixture(),
+    });
+  }
+
   /** Provide a deterministic seed (advancing runCount only when starting a played run). */
   private nextSeed(advance: boolean): number {
     const override =
       import.meta.env.DEV && import.meta.env.MODE === "browser-test"
         ? readProbeSeed()
         : undefined;
-    const base = override ?? defaultSeed;
-    const seed = base + this.runCount;
+    const seed = (override ?? defaultSeed) + this.runCount;
     if (advance) this.runCount++;
     return seed;
   }
 
-  /** Connect keyboard input, pause shortcut, focus-loss pause, and input phase snapshot. */
+  /** Wire domain world, renderer, input adapters, preferences, ranking, and probe. */
+  private connectAll(
+    loop: EventLoop<Events>,
+    input: InputManager<ClimberAction>,
+    dom: GameDom,
+    setScreen: (screen: Screen) => void,
+    startRun: () => void,
+    togglePause: () => void,
+  ) {
+    const onBlurPause = () => {
+      if (this.screen === "playing") setScreen("paused");
+    };
+    return combineUnsubscribes([
+      connectClimberWorld(loop),
+      new GameRenderer().connect(loop, this.add.graphics()),
+      this.wireInput(loop, input, dom, startRun, togglePause, onBlurPause),
+      wireGamePreferences(loop, dom),
+      this.wireUiAndRanking(loop, dom, setScreen, startRun, togglePause),
+      import.meta.env.DEV && import.meta.env.MODE === "browser-test"
+        ? gameProbe(loop, this.game.canvas, () => this.screen)
+        : () => undefined,
+    ]);
+  }
+
+  /** Connect keyboard, multi-touch buttons, global shortcuts, and input phase. */
   private wireInput(
     loop: EventLoop<Events>,
     input: InputManager<ClimberAction>,
+    dom: GameDom,
+    startRun: () => void,
     togglePause: () => void,
     onBlurPause: () => void,
   ) {
-    const stopKeyboard = keyboard(keyBindings).connect((action, down) => {
+    const sendAction = (action: ClimberAction, down: boolean) => {
       if (action === "pause") {
         if (down) togglePause();
         return;
       }
       input.update(action, down);
-    }, onBlurPause);
-
-    const stopPhase = loop.on("input", () => {
-      loop.emit({
-        type: "inputState",
-        left: input.active("moveLeft"),
-        right: input.active("moveRight"),
-        jumpHeld: input.active("jump"),
-        jumpPressed: input.consume("jump"),
-        fastFall: input.active("fastFall"),
-      });
-    });
-
-    return combineUnsubscribes([stopKeyboard, stopPhase]);
+    };
+    return combineUnsubscribes([
+      keyboard(keyBindings).connect(sendAction, onBlurPause),
+      touch(dom.touchBindings).connect(sendAction, onBlurPause),
+      wireGlobalShortcuts(() => this.screen, startRun, togglePause),
+      loop.on("input", () =>
+        loop.emit({
+          type: "inputState",
+          left: input.active("moveLeft"),
+          right: input.active("moveRight"),
+          jumpHeld: input.active("jump"),
+          jumpPressed: input.consume("jump"),
+          fastFall: input.active("fastFall"),
+        }),
+      ),
+    ]);
   }
 
-  /** Connect score readouts, death transitions, and panel buttons. */
-  private wireUi(
+  /** Connect HUD score, persisted top-5 local ranking, death screen, and buttons. */
+  private wireUiAndRanking(
     loop: EventLoop<Events>,
-    dom: SceneDom,
+    dom: GameDom,
     setScreen: (screen: Screen) => void,
     startRun: () => void,
     togglePause: () => void,
   ) {
+    const ranking = localRanking(rankingLimit);
+    let bestScore = readLocalRanking(rankingLimit)[0] ?? 0;
     let latestScore = 0;
-    const updateScore = (score: number) => {
-      latestScore = score;
-      dom.hudScore.textContent = String(score);
+    let disposed = false;
+    syncBestScore(dom, bestScore);
+
+    const submitRun = () => {
+      const finalScore = latestScore;
+      const priorBest = readLocalRanking(rankingLimit)[0] ?? bestScore;
+      const isNewBest = finalScore > priorBest;
+      bestScore = Math.max(priorBest, finalScore);
+      syncBestScore(dom, bestScore);
+      renderRankingList(dom, [finalScore], finalScore, isNewBest);
+      void ranking
+        .submit(finalScore)
+        .then((top) => {
+          if (disposed) return;
+          bestScore = top[0] ?? bestScore;
+          syncBestScore(dom, bestScore);
+          renderRankingList(dom, top, finalScore, isNewBest);
+        })
+        .catch(() => undefined);
+      setScreen("gameover");
+    };
+    const goTitle = () => {
+      this.emitRestart(loop, false);
+      setScreen("title");
     };
     return combineUnsubscribes([
-      loop.on("scoreUpdated", ({ score }) => updateScore(score)),
-      loop.on("playerDied", () => {
-        dom.finalScore.textContent = `Score: ${latestScore}`;
-        setScreen("gameover");
+      () => {
+        disposed = true;
+      },
+      loop.on("restart", () => syncBestScore(dom, bestScore)),
+      loop.on("scoreUpdated", ({ score }) => {
+        latestScore = score;
+        dom.hudScore.textContent = String(score);
+        dom.hudBest.textContent = String(Math.max(bestScore, score));
       }),
+      loop.on("playerDied", submitRun),
+      ...this.bindPanelButtons(dom, startRun, togglePause, setScreen, goTitle),
+    ]);
+  }
+
+  /** Attach click listeners for title, HUD, pause, and game-over buttons. */
+  private bindPanelButtons(
+    dom: GameDom,
+    startRun: () => void,
+    togglePause: () => void,
+    setScreen: (screen: Screen) => void,
+    goTitle: () => void,
+  ) {
+    return [
       onClick(dom.playButton, startRun),
       onClick(dom.pauseButton, togglePause),
       onClick(dom.resumeButton, () => setScreen("playing")),
       onClick(dom.pausedRestartButton, startRun),
       onClick(dom.gameoverRestartButton, startRun),
-    ]);
+      onClick(dom.pausedTitleButton, goTitle),
+      onClick(dom.gameoverTitleButton, goTitle),
+    ];
   }
 }
