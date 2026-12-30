@@ -18,12 +18,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M1 — Core loop (Normal climb slice)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [000](../specs/000-product-requirements.md), [001](../specs/001-gameplay.md), [004](../specs/004-input-controls.md), [006](../specs/006-scoring.md), [007](../specs/007-architecture.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#5](https://github.com/wanghy7102/exp_game_1/issues/5), [specs/000](../specs/000-product-requirements.md), [001](../specs/001-gameplay.md), [004](../specs/004-input-controls.md), [005](../specs/005-ui-navigation.md), [006](../specs/006-scoring.md), [007](../specs/007-architecture.md), [008](../specs/008-testing.md)
 - **Depends on:** M0
-- **Scope:** Replace M0 marker with `GameScene` in the `480×640` solid-walled tower; player movement via `WASD` + Arrows (`Space` jump alias, `P`/`Esc` pause), manual jump (coyote time, jump buffer, variable height), fast-fall; seeded **Normal** platforms; rising camera + fall-off defeat; quick restart; monotonic `+1` per block score; minimal `title` / `playing` HUD / `gameover` panels.
-- **Tests:** Unit tests (kinematics, wall clamp, scoring), seeded headless replay, Playwright normal-play climb → fall-off → restart test (replaces M0 marker probe).
-- **Risks:** Jump arc feel tuning; reachability edge cases at wall boundaries.
+- **Scope:** Replaced M0 marker with `GameScene` in the `480×640` solid-walled tower; player movement via `WASD` + Arrows (`Space` jump alias, `P`/`Esc` pause), manual jump (coyote time, jump buffer, variable height), fast-fall; seeded **Normal** platforms; rising camera + fall-off defeat; quick restart; monotonic `+1` per block score; accessible `title` / `playing` HUD / `paused` / `gameover` panels.
+- **Tests:** Unit tests (kinematics, wall clamp, generator reachability, scoring), seeded headless replay (`pilot.ts`), Playwright normal-play climb → blur pause → `KeyP`/`Esc` → restart → fall-off → restart test, and gated `browser-test` probe check.
+- **Risks:** Jump arc feel tuning and reachability tuning carry forward into M2/M8 balance review.
 
 ### M2 — Systems (Platforms, enemies, ramping, tie-breaking)
 

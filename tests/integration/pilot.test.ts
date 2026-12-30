@@ -1,84 +1,145 @@
-import { it, expect } from "vitest";
-import { play, summarize, type Trial, type World } from "../helpers/pilot";
+import { expect, it } from "vitest";
 import { EventLoop } from "../../src/events/EventLoop";
-import type { Events } from "../../src/events/types";
-import { Marker } from "../../src/entities/Marker";
-import { scheduleTicks } from "../../src/game/TickScheduler";
-import { combineUnsubscribes } from "../../src/events/EventLoop";
-/** Use the marker reaching x=20 as a test target only. */
-function calibration(): World<number, never> {
+import type { Events, InputSnapshot, Platform } from "../../src/events/types";
+import { connectClimberWorld } from "../../src/game/ClimberWorld";
+import { play, summarize, type Trial, type World } from "../helpers/pilot";
+
+interface ClimberSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly grounded: boolean;
+  readonly score: number;
+  readonly platforms: readonly Platform[];
+}
+
+const idle: InputSnapshot = {
+  left: false,
+  right: false,
+  jumpHeld: false,
+  jumpPressed: false,
+  fastFall: false,
+};
+
+/** Create a headless climber world driven purely by InputSnapshot commands. */
+function createClimberWorld(
+  seed: number,
+): World<ClimberSnapshot, InputSnapshot> {
   const loop = new EventLoop<Events>();
-  let position = 0;
-  const dispose = combineUnsubscribes([
-    scheduleTicks(loop),
-    new Marker().connect(loop),
-    loop.on("marker", (e) => {
-      position = e.x;
+  let nextInput: InputSnapshot = idle;
+  let score = 0;
+  let died = false;
+  let player: Events["renderPlayer"] | undefined;
+  let platforms: readonly Platform[] = [];
+
+  const offWorld = connectClimberWorld(loop);
+  const offHooks = [
+    loop.on("input", () => loop.emit({ type: "inputState", ...nextInput })),
+    loop.on("scoreUpdated", (e) => {
+      score = e.score;
     }),
-  ]);
+    loop.on("playerDied", () => {
+      died = true;
+    }),
+    loop.on("renderPlayer", (e) => {
+      player = e;
+    }),
+    loop.on("renderPlatforms", (e) => {
+      platforms = e.platforms;
+    }),
+  ];
+
+  loop.emit({ type: "restart", seed });
+  loop.emitPhases({ type: "render" });
+
   return {
-    snapshot: () => position,
-    step: () => {
+    snapshot: () => ({
+      x: player?.x ?? 0,
+      y: player?.y ?? 0,
+      width: player?.width ?? 28,
+      height: player?.height ?? 36,
+      grounded: player?.grounded ?? false,
+      score,
+      platforms,
+    }),
+    step: (commands) => {
+      nextInput = commands[0] ?? idle;
       loop.emit({ type: "advance" });
       loop.emitPhases({ type: "render" });
     },
-    metrics: () => ({ position }),
-    outcome: () => (position >= 20 ? "victory" : undefined),
-    dispose,
+    outcome: () => {
+      if (died) return "loss";
+      return score >= 3 ? "victory" : undefined;
+    },
+    metrics: () => ({ score }),
+    dispose: () => {
+      for (const off of offHooks) off();
+      offWorld();
+    },
   };
 }
-const trial: Trial = {
+
+/** Simple normal-play climber strategy targeting the next higher platform. */
+function climbStrategy(
+  state: Readonly<ClimberSnapshot>,
+): readonly InputSnapshot[] {
+  const feetY = state.y + state.height;
+  const above = state.platforms
+    .filter((p) => p.y < feetY - 8)
+    .sort((a, b) => b.y - a.y);
+  const target = above[0];
+  if (!target)
+    return [{ ...idle, jumpHeld: true, jumpPressed: state.grounded }];
+  const playerCenter = state.x + state.width / 2;
+  const targetCenter = target.x + target.width / 2;
+  return [
+    {
+      left: playerCenter > targetCenter + 10,
+      right: playerCenter < targetCenter - 10,
+      jumpHeld: true,
+      jumpPressed: state.grounded,
+      fastFall: false,
+    },
+  ];
+}
+
+const baseTrial: Trial = {
   mode: "normal",
-  profile: "passive",
-  seed: 17,
-  maxTicks: 30,
+  profile: "average",
+  seed: 101,
+  maxTicks: 480,
   tickRate: 60,
   modifications: [],
 };
-it("measures simulation ticks and excludes assisted outcomes", () => {
-  const normal = play(trial, calibration, () => []);
-  expect(normal.metrics.position).toBe(20);
-  const short = play({ ...trial, maxTicks: 5 }, calibration, () => []);
+
+it("replays deterministic normal-play climbs reaching score >= 3", () => {
+  const first = play(baseTrial, createClimberWorld, climbStrategy);
+  const replay = play(baseTrial, createClimberWorld, climbStrategy);
+  expect(first.outcome).toBe("victory");
+  expect(first.metrics.score).toBeGreaterThanOrEqual(3);
+  expect(replay).toEqual(first);
+});
+
+it("keeps passive losses and rehearsals separated in summary metrics", () => {
+  const normal = play(baseTrial, createClimberWorld, climbStrategy);
   const rehearsal = play(
-    { ...trial, mode: "rehearsal", modifications: ["test target"] },
-    calibration,
-    () => [],
+    { ...baseTrial, mode: "rehearsal", modifications: ["fixture layout"] },
+    createClimberWorld,
+    climbStrategy,
   );
-  expect(summarize([normal, short, rehearsal], "passive")).toEqual({
-    runs: 2,
+  expect(summarize([normal, rehearsal], "average")).toEqual({
+    runs: 1,
     wins: 1,
-    timeouts: 1,
-    completion: 0.5,
-    meanWinSeconds: 1 / 3,
+    timeouts: 0,
+    completion: 1,
+    meanWinSeconds: normal.seconds,
   });
   expect(() =>
-    play({ ...trial, modifications: ["extra lives"] }, calibration, () => []),
-  ).toThrow();
-});
-it("replays seeded player decisions through commands and cleans up on timeout", () => {
-  let disposed = 0;
-  const run = () =>
     play(
-      { ...trial, profile: "average" },
-      (): World<number, number> => {
-        let distance = 0;
-        return {
-          snapshot: () => distance,
-          step: (commands) => {
-            distance += commands[0] ?? 0;
-          },
-          metrics: () => ({ distance }),
-          outcome: () => undefined,
-          dispose: () => {
-            disposed++;
-          },
-        };
-      },
-      (_, tick, profile, random) =>
-        profile === "average" && tick % 2 === 0 ? [random() > 0.5 ? 1 : 2] : [],
-    );
-  const first = run();
-  expect(first.metrics.distance).toBeGreaterThan(0);
-  expect(run()).toEqual(first);
-  expect(disposed).toBe(2);
+      { ...baseTrial, modifications: ["extra lives"] },
+      createClimberWorld,
+      climbStrategy,
+    ),
+  ).toThrow();
 });

@@ -1,6 +1,6 @@
 import Phaser from "phaser";
-import { Calibration } from "./scenes/Calibration";
 import { viewport } from "./config";
+import { GameScene } from "./scenes/GameScene";
 
 new Phaser.Game({
   type: Phaser.CANVAS,
@@ -9,5 +9,5 @@ new Phaser.Game({
   backgroundColor: "#101d32",
   pixelArt: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: Calibration,
+  scene: GameScene,
 });

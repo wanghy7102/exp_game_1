@@ -5,29 +5,162 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>exp-game-1</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         background: #080e1b;
-        color: #72ebd9;
-        text-align: center;
-        font: 16px monospace;
-      }
-      h1 {
-        font-size: clamp(14px, min(5vw, 5dvh), 32px);
-        margin: 0;
-        line-height: 12dvh;
-        white-space: nowrap;
+        color: #d7e6f5;
+        font: 16px/1.4 monospace;
         overflow: hidden;
-        text-overflow: ellipsis;
+      }
+      .stage {
+        position: relative;
+        width: 100vw;
+        height: 100dvh;
       }
       main {
-        height: 86dvh;
+        width: 100%;
+        height: 100%;
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(8, 14, 27, 0.72);
+      }
+      .overlay[hidden],
+      .hud[hidden] {
+        display: none;
+      }
+      .panel {
+        width: min(320px, 90vw);
+        padding: 20px;
+        border: 2px solid #4c719e;
+        background: #101d32;
+        text-align: center;
+      }
+      .panel h1,
+      .panel h2 {
+        margin: 0 0 8px;
+        color: #72ebd9;
+        font-size: 24px;
+      }
+      .panel p {
+        margin: 0 0 16px;
+        font-size: 13px;
+        color: #b7cde4;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .hud {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        pointer-events: none;
+      }
+      .score-badge {
+        padding: 6px 10px;
+        background: rgba(16, 29, 50, 0.85);
+        border: 1px solid #4c719e;
+        color: #72ebd9;
+        font-weight: bold;
+      }
+      button {
+        pointer-events: auto;
+        cursor: pointer;
+        padding: 10px 16px;
+        font: inherit;
+        font-weight: bold;
+        color: #081321;
+        background: #72ebd9;
+        border: 2px solid #72ebd9;
+      }
+      button.secondary {
+        background: #1c304f;
+        color: #d7e6f5;
+        border-color: #4c719e;
+      }
+      button:focus-visible,
+      section:focus-visible {
+        outline: 3px solid #ffd166;
+        outline-offset: 2px;
       }
     </style>
   </head>
   <body>
-    <h1>exp-game-1</h1>
-    <main id="main" aria-label="Calibration grid"></main>
+    <div class="stage">
+      <main id="main" aria-label="exp-game-1 tower stage"></main>
+
+      <section id="screen-title" class="overlay" aria-label="Title screen">
+        <div class="panel">
+          <h1>exp-game-1</h1>
+          <p>
+            Move: A/D or Arrows · Jump: W/Up/Space<br />
+            Fast-fall: S/Down · Pause: P/Esc
+          </p>
+          <div class="actions">
+            <button id="btn-play" type="button">Play</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-playing" class="hud" aria-label="In-game HUD" hidden>
+        <div class="score-badge">Score: <span id="hud-score">0</span></div>
+        <button
+          id="btn-pause"
+          class="secondary"
+          type="button"
+          aria-label="Pause game"
+        >
+          Pause
+        </button>
+      </section>
+
+      <section
+        id="screen-paused"
+        class="overlay"
+        aria-label="Paused screen"
+        hidden
+      >
+        <div class="panel">
+          <h2>Paused</h2>
+          <p>Press Resume or P / Esc to continue.</p>
+          <div class="actions">
+            <button id="btn-resume" type="button">Resume</button>
+            <button id="btn-restart-paused" class="secondary" type="button">
+              Restart
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="screen-gameover"
+        class="overlay"
+        aria-label="Game over screen"
+        hidden
+      >
+        <div class="panel">
+          <h2>Game Over</h2>
+          <p id="final-score" aria-live="polite">Score: 0</p>
+          <div class="actions">
+            <button id="btn-restart-gameover" type="button">Restart</button>
+          </div>
+        </div>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import {
+  blockHeightPx,
+  cameraConfig,
+  platformDefaults,
+  playerBounds,
+  startBaselineY,
+  viewport,
+} from "../../src/config";
+import { ScoreTracker } from "../../src/entities/ScoreTracker";
+import { EventLoop } from "../../src/events/EventLoop";
+import type { Events, InputSnapshot, Platform } from "../../src/events/types";
+import { connectClimberWorld } from "../../src/game/ClimberWorld";
+import { CollisionResolver } from "../../src/game/CollisionResolver";
+
+const idle: InputSnapshot = {
+  left: false,
+  right: false,
+  jumpHeld: false,
+  jumpPressed: false,
+  fastFall: false,
+};
+
+/** Build a connected headless climber world driven solely by InputSnapshot. */
+function createWorld(seed = 123) {
+  const loop = new EventLoop<Events>();
+  let nextInput: InputSnapshot = idle;
+  let score = 0;
+  let died = false;
+  let player: Events["renderPlayer"] | undefined;
+  let camera: Events["renderCamera"] | undefined;
+  let platforms: readonly Platform[] = [];
+
+  connectClimberWorld(loop);
+  loop.on("input", () => loop.emit({ type: "inputState", ...nextInput }));
+  loop.on("scoreUpdated", (e) => {
+    score = e.score;
+  });
+  loop.on("playerDied", () => {
+    died = true;
+  });
+  loop.on("renderPlayer", (e) => {
+    player = e;
+  });
+  loop.on("renderCamera", (e) => {
+    camera = e;
+  });
+  loop.on("renderPlatforms", (e) => {
+    platforms = e.platforms;
+  });
+
+  const restart = (nextSeed = seed) => {
+    score = 0;
+    died = false;
+    nextInput = idle;
+    loop.emit({ type: "restart", seed: nextSeed });
+    loop.emitPhases({ type: "render" });
+  };
+  const tick = (input: Partial<InputSnapshot> = {}) => {
+    nextInput = { ...idle, ...input };
+    loop.emit({ type: "advance" });
+    loop.emitPhases({ type: "render" });
+  };
+
+  restart(seed);
+  return {
+    tick,
+    restart,
+    getScore: () => score,
+    isDied: () => died,
+    getPlayer: () => {
+      if (!player) throw new Error("Missing player snapshot");
+      return player;
+    },
+    getCamera: () => {
+      if (!camera) throw new Error("Missing camera snapshot");
+      return camera;
+    },
+    getPlatforms: () => platforms,
+  };
+}
+
+describe("Climber core loop", () => {
+  it("keeps camera anchored before first jump, scrolls after jump, and ends run on fall-off", () => {
+    const world = createWorld();
+    for (let i = 0; i < 60; i++) world.tick();
+    expect(world.getCamera().autoScrollActive).toBe(false);
+    expect(world.getCamera().top).toBe(0);
+    expect(world.isDied()).toBe(false);
+
+    world.tick({ jumpHeld: true, jumpPressed: true });
+    expect(world.getCamera().autoScrollActive).toBe(true);
+
+    for (let i = 0; i < 400 && !world.isDied(); i++) {
+      world.tick();
+    }
+    expect(world.isDied()).toBe(true);
+    expect(world.getCamera().top).toBeLessThan(0);
+  });
+
+  it("scores +1 per block monotonically and never decreases on descent", () => {
+    const world = createWorld();
+    expect(world.getScore()).toBe(0);
+
+    let maxScore = 0;
+    for (let i = 0; i < 30; i++) {
+      world.tick({ jumpHeld: true, jumpPressed: i === 0 });
+      expect(world.getScore()).toBeGreaterThanOrEqual(maxScore);
+      maxScore = world.getScore();
+    }
+    expect(maxScore).toBeGreaterThanOrEqual(1);
+
+    const peakScore = world.getScore();
+    for (let i = 0; i < 20; i++) world.tick();
+    expect(world.getScore()).toBe(peakScore);
+  });
+
+  it("passes upward through one-way platforms and lands cleanly from above", () => {
+    const world = createWorld();
+    const firstTier = world.getPlatforms()[1];
+    if (!firstTier) throw new Error("Expected first generated tier");
+    expect(firstTier.y).toBe(startBaselineY - blockHeightPx);
+
+    let sawAbove = false;
+    let landedOnTier = false;
+    for (let i = 0; i < 80; i++) {
+      const p = world.getPlayer();
+      const targetX =
+        firstTier.x + firstTier.width / 2 - playerBounds.width / 2;
+      world.tick({
+        left: p.x > targetX + 4,
+        right: p.x < targetX - 4,
+        jumpHeld: true,
+        jumpPressed: i === 0,
+      });
+      const after = world.getPlayer();
+      if (after.y + after.height < firstTier.y) sawAbove = true;
+      if (after.grounded && after.y + after.height === firstTier.y) {
+        landedOnTier = true;
+        break;
+      }
+    }
+    expect(sawAbove).toBe(true);
+    expect(landedOnTier).toBe(true);
+  });
+
+  it("resolves landing before bottom-edge fall-off when landing right on cameraBottom", () => {
+    const loop = new EventLoop<Events>();
+    new CollisionResolver().connect(loop);
+    const emitted: string[] = [];
+    loop.on("playerLanded", () => emitted.push("landed"));
+    loop.on("playerDied", () => emitted.push("died"));
+    loop.emit({ type: "restart", seed: 1 });
+    loop.emit({
+      type: "cameraUpdated",
+      top: 0,
+      bottom: viewport.height,
+      autoScrollActive: true,
+    });
+    loop.emit({
+      type: "platformsSnapshot",
+      platforms: [
+        {
+          id: 99,
+          x: 0,
+          y: viewport.height,
+          width: viewport.width,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+    });
+    loop.emit({
+      type: "playerMoved",
+      x: 100,
+      y: viewport.height - playerBounds.height + 4,
+      prevY: viewport.height - playerBounds.height - 2,
+      vx: 0,
+      vy: 200,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+    });
+    loop.emit({ type: "collide" });
+    loop.emit({ type: "resolve" });
+    expect(emitted).toEqual(["landed"]);
+  });
+
+  it("resets score, camera, player, and alive status on restart", () => {
+    const world = createWorld(55);
+    for (let i = 0; i < 30; i++) {
+      world.tick({ jumpHeld: true, jumpPressed: i === 0 });
+    }
+    expect(world.getScore()).toBeGreaterThanOrEqual(1);
+    world.restart(55);
+    expect(world.getScore()).toBe(0);
+    expect(world.isDied()).toBe(false);
+    expect(world.getCamera().top).toBe(0);
+    expect(world.getCamera().autoScrollActive).toBe(false);
+    expect(world.getPlayer().y).toBe(startBaselineY - playerBounds.height);
+  });
+
+  it("culls platforms far below the rising camera", () => {
+    const world = createWorld(9);
+    expect(world.getPlatforms().some((p) => p.y === startBaselineY)).toBe(true);
+    world.tick({ jumpHeld: true, jumpPressed: true });
+    for (let i = 0; i < 400 && !world.isDied(); i++) world.tick();
+    const cullCutoff =
+      world.getCamera().top + viewport.height + cameraConfig.cullBelowPx;
+    for (const p of world.getPlatforms()) {
+      expect(p.y).toBeLessThanOrEqual(cullCutoff);
+    }
+  });
+
+  it("ignores score increments after playerDied and avoids double-counting revisited blocks", () => {
+    const loop = new EventLoop<Events>();
+    new ScoreTracker().connect(loop);
+    let score = 0;
+    loop.on("scoreUpdated", (e) => {
+      score = e.score;
+    });
+    loop.emit({ type: "restart", seed: 1 });
+    expect(score).toBe(0);
+
+    // Climb to block 1, descend below, and revisit block 1 -> score stays 1.
+    loop.emit({
+      type: "playerSettled",
+      x: 0,
+      y: startBaselineY - blockHeightPx - playerBounds.height,
+      height: playerBounds.height,
+      vy: 0,
+      grounded: true,
+      alive: true,
+    });
+    loop.emit({ type: "score" });
+    expect(score).toBe(1);
+
+    loop.emit({
+      type: "playerSettled",
+      x: 0,
+      y: startBaselineY - playerBounds.height,
+      height: playerBounds.height,
+      vy: 0,
+      grounded: true,
+      alive: true,
+    });
+    loop.emit({ type: "score" });
+    expect(score).toBe(1);
+
+    loop.emit({
+      type: "playerSettled",
+      x: 0,
+      y: startBaselineY - blockHeightPx - playerBounds.height,
+      height: playerBounds.height,
+      vy: 0,
+      grounded: true,
+      alive: true,
+    });
+    loop.emit({ type: "score" });
+    expect(score).toBe(1);
+
+    // Dying before entering block 2 freezes score at 1.
+    loop.emit({ type: "playerDied", reason: "fall" });
+    loop.emit({
+      type: "playerSettled",
+      x: 0,
+      y: startBaselineY - blockHeightPx * 3 - playerBounds.height,
+      height: playerBounds.height,
+      vy: 0,
+      grounded: true,
+      alive: false,
+    });
+    loop.emit({ type: "score" });
+    expect(score).toBe(1);
+  });
+});
