@@ -30,7 +30,7 @@ Tracks **approval status** separately from **completion progress**. Every milest
 - **Approval:** Approved | **Progress:** Done (`[x]`)
 - **Issue & evidence:** [#7](https://github.com/wanghy7102/exp_game_1/issues/7), [001](../specs/001-gameplay.md), [007](../specs/007-architecture.md), [008](../specs/008-testing.md)
 - **Depends on:** M1
-- **Scope:** **Bouncy** launch pads, always-lethal **Dangerous** spike platforms, stompable patrol enemies on **Normal** platforms, altitude-driven camera scroll speed ramp (`36 → 150 px/s` over 60 blocks), generator reachability + safe clearance invariant, and deterministic `CollisionResolver` competing-outcome tie-breaking.
+- **Scope:** **Bouncy** launch pads, always-lethal **Dangerous** spike platforms, stompable patrol enemies on **Normal** platforms, altitude-driven camera scroll speed ramp (`36 → 150 px/s` over 60 blocks; removed in M6 in favor of peak-following camera), generator reachability + safe clearance invariant, and deterministic `CollisionResolver` competing-outcome tie-breaking.
 - **Tests:** Reachability & clearance invariant across 100 seeds; unit tests for Bouncy, Dangerous, patrol reversal, stomp vs. hurt, simultaneous spike+stomp, and scroll ramp; gated `browser-test` fixture specs (`?fixture=bouncy|dangerous|stomp`).
 - **Risks:** Further difficulty curve calibration scheduled in M8 balance review.
 
@@ -81,12 +81,12 @@ Tracks **approval status** separately from **completion progress**. Every milest
 
 ### M8 — Balance (Difficulty ramp & strategy comparison)
 
-- **Approval:** Pending | **Progress:** Not started (`[ ]`)
-- **Specs:** [001](../specs/001-gameplay.md), [balance review](balance-review.md)
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#19](https://github.com/wanghy7102/exp_game_1/issues/19), [001](../specs/001-gameplay.md), [balance review](balance-review.md)
 - **Depends on:** M7
-- **Scope:** Compare cautious vs. aggressive stomp/bouncy strategies, platform spawn weights, hazard density, and coyote/buffer windows against target feel; record findings and tuned constants in [balance-review.md](balance-review.md).
-- **Tests:** Re-run seeded replays after any tuning change and confirm zero regressions.
-- **Risks:** Late-tier hazard density or patrol enemies creating unfair chokepoints.
+- **Scope:** Measured 5 reproducible policies (`passive`, `beginner`, `average`, `expert`, `recovery`) across identical seeds `1..10` before and after tuning `enemyUnlockTier` (`4 → 5`) and `enemyChance` (`0.26 → 0.18`), refined `expert` legal overhead-enemy steering, and recorded complete before/after tables and caveats (flat `19 → 19` aggregate wins, enemy deaths `14 → 8`, spike deaths `4 → 10` on the shared-PRNG 10-seed sample) in [balance-review.md](balance-review.md).
+- **Tests:** `tests/integration/pilot.test.ts` (bounds: `passive` max score `0`, `expert` completion `>= 0.5`) plus full `npm run check`.
+- **Risks:** Small 10-seed sample shows downstream PRNG shift on spike placement; human stomp frequency and long climbs (`score > 30`) verified in M10.
 
 ### M9 — Polish (Presentation & motion review)
 
