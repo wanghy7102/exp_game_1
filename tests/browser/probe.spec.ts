@@ -1,21 +1,28 @@
 import { expect, test } from "@playwright/test";
+
 test("probe is restricted to the fixture server", async ({ page }) => {
-  await page.goto("/?startTick=222");
+  await page.goto("/?seed=42");
   await expect(page.locator("canvas")).toBeVisible();
-  expect(await page.locator("canvas").getAttribute("data-marker-x")).toBeNull();
-  await page.clock.install();
-  await page.clock.pauseAt(
-    new Date(await page.evaluate(() => Date.now() + 300)),
-  );
-  await page.goto("http://127.0.0.1:4174/?startTick=222");
-  await page.clock.runFor(150);
+  expect(await page.locator("canvas").getAttribute("data-player-x")).toBeNull();
+  expect(await page.locator("canvas").getAttribute("data-score")).toBeNull();
+  expect(await page.locator("canvas").getAttribute("data-screen")).toBeNull();
+
+  await page.goto("http://127.0.0.1:4174/?seed=42");
   const canvas = page.locator("canvas");
-  await expect(canvas).toHaveAttribute("data-marker-x", /\d+/);
-  const x = Number(await canvas.getAttribute("data-marker-x"));
-  expect(x).toBeGreaterThanOrEqual(222);
-  await page.clock.runFor(100);
-  expect(Number(await canvas.getAttribute("data-marker-x"))).not.toBe(x);
+  await expect(canvas).toHaveAttribute("data-screen", "title");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(canvas).toHaveAttribute("data-screen", "playing");
+  await expect(canvas).toHaveAttribute("data-score", "0");
+  await expect(canvas).toHaveAttribute("data-player-x", /\d+/);
+  const startY = Number(await canvas.getAttribute("data-player-y"));
+
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-player-y")))
+    .toBeLessThan(startY);
+  await page.keyboard.up("KeyW");
 });
+
 test("keyboard aliases, blur, fresh presses and teardown", async ({ page }) => {
   await page.goto("http://127.0.0.1:4174/");
   const events = await page.evaluate(async () => {
@@ -53,6 +60,7 @@ test("keyboard aliases, blur, fresh presses and teardown", async ({ page }) => {
     "firefalse",
   ]);
 });
+
 test("screen transitions clear actions once and focus the active panel", async ({
   page,
 }) => {
