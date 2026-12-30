@@ -1,22 +1,125 @@
-# Milestones
+# Roadmap — `exp-game-1` (2D Endless Vertical Climber)
 
-Adapt these checkpoints to the brief. Combine or omit irrelevant work. Record approvals separately from completion. Link each selected item to an issue, owning spec and evidence.
+Tracks **approval status** separately from **completion progress**. Every milestone links to owning specs, acceptance criteria, test layers, and key risks. Confirm scope changes with the owner before starting a proposed milestone.
 
-## Approved scope
+- **Specs & roadmap issue:** [#3](https://github.com/wanghy7102/exp_game_1/issues/3) (`specs/000`–`008`)
+- **Design status:** Specs approved with unconfirmed numeric/tuning values marked **Proposed default**; M1–M12 implementation awaiting approval.
 
-- [x] M0 Foundation (`exp-game-1`). Generate a clean starter and verify the moving calibration marker ([#1](https://github.com/wanghy7102/exp_game_1/issues/1), [testing spec](../specs/008-testing.md)). Gameplay remains intentionally open pending a game brief.
+## Approved & completed
 
-## Proposed (pending game brief)
+### M0 — Foundation
 
-- [ ] M1 Core loop. Demonstrate one meaningful action with feedback.
-- [ ] M2 Systems. Verify progression, boundaries and competing events.
-- [ ] M3 Usability. Exercise input, focus, navigation and any saved state.
-- [ ] M4 Visuals. Review assets at actual play size and record provenance.
-- [ ] M5 Audio. Check activation, cues, settings and restart teardown.
-- [ ] M6 Complete game. Exercise all outcomes and a new run.
-- [ ] M7 Automated play. Replay seeded attempts under normal rules and document rehearsals separately.
-- [ ] M8 Balance. Compare player strategies and recovery against targets.
-- [ ] M9 Polish. Inspect visuals and sound under load and reduced motion.
-- [ ] M10 Live play. Try the ordinary build on supported devices and resolve usability issues.
-- [ ] M11 Distribution. Verify the archive, checksum and release candidate.
-- [ ] M12 Store. Review listing assets and preview the embedded build before authorized publication.
+- **Approval:** Approved | **Progress:** Done (`[x]`)
+- **Issue & evidence:** [#1](https://github.com/wanghy7102/exp_game_1/issues/1), PR [#2](https://github.com/wanghy7102/exp_game_1/pull/2), [testing spec](../specs/008-testing.md)
+- **Scope:** Clean Phaser/TypeScript/EventLoop starter on Node 24 with moving calibration marker, CI workflows, packaging, and Playwright suite.
+- **Verification:** `npm run check` passed (unit, integration, build, ZIP, Playwright) and live browser preview verified.
+
+## Proposed vertical slices (ordered by dependency, awaiting approval)
+
+### M1 — Core loop (Normal climb slice)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [000](../specs/000-product-requirements.md), [001](../specs/001-gameplay.md), [004](../specs/004-input-controls.md), [006](../specs/006-scoring.md), [007](../specs/007-architecture.md)
+- **Depends on:** M0
+- **Scope:** Replace M0 marker with `GameScene` in the `480×640` solid-walled tower; player movement via `WASD` + Arrows (`Space` jump alias, `P`/`Esc` pause), manual jump (coyote time, jump buffer, variable height), fast-fall; seeded **Normal** platforms; rising camera + fall-off defeat; quick restart; monotonic `+1` per block score; minimal `title` / `playing` HUD / `gameover` panels.
+- **Tests:** Unit tests (kinematics, wall clamp, scoring), seeded headless replay, Playwright normal-play climb → fall-off → restart test (replaces M0 marker probe).
+- **Risks:** Jump arc feel tuning; reachability edge cases at wall boundaries.
+
+### M2 — Systems (Platforms, enemies, ramping, tie-breaking)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [001](../specs/001-gameplay.md), [007](../specs/007-architecture.md), [008](../specs/008-testing.md)
+- **Depends on:** M1
+- **Scope:** **Bouncy** launch pads, always-lethal **Dangerous** spike platforms, stompable patrol enemies on Normal platforms, altitude-driven camera scroll speed ramp, generator reachability invariant (safe path beside every Dangerous tier), and centralized `CollisionResolver` competing-outcome tie-breaking.
+- **Tests:** Reachability invariant across `>= 100` seeds; unit tests for Bouncy, Dangerous, patrol reversal, stomp vs. hurt, and simultaneous spike+stomp; gated `browser-test` fixture specs (excluded from production).
+- **Risks:** Impossible procedural layouts; ambiguous stomp hitbox boundaries.
+
+### M3 — Usability (Touch, pause/blur, persistence, accessibility)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [004](../specs/004-input-controls.md), [005](../specs/005-ui-navigation.md), [006](../specs/006-scoring.md), [008](../specs/008-testing.md)
+- **Depends on:** M2
+- **Scope:** On-screen mobile `TouchAdapter` (`Left`/`Right`/`Jump`/`Fast-fall`/`Pause`, `>= 44×44` CSS px, `touch-action: none`, multi-touch `pointerId`, `pointercancel` cleanup), `paused` screen, window blur pause without auto-resume, `aria-live` Game Over announcement, `localRanking(5)` best-score persistence via `StorageAdapter`, and `Preferences` reduced-motion toggle.
+- **Tests:** `TouchAdapter` and `StorageAdapter` unit tests (validation, ties, corrupted JSON fallback, sequential tab read-before-write); Playwright focus-loss, mobile touch emulation, and reload persistence tests.
+- **Risks:** Stuck touch inputs on `pointercancel`; held jump key accidentally dismissing Game Over.
+
+### M4 — Visuals (Original sprites, readability, provenance)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [002](../specs/002-visual-design.md), [art direction](art-direction.md)
+- **Depends on:** M2
+- **Scope:** Original high-contrast pixel/geometric art with distinct non-color silhouettes for player, Normal/Bouncy/Dangerous platforms, patrol enemies, solid tower walls, vertical block altitude markers, and rising bottom danger edge. Record asset provenance in [art-direction.md](art-direction.md).
+- **Tests:** Scoped Playwright visual baselines (desktop, narrow mobile viewport, reduced-motion active) inspected at play size.
+- **Risks:** Visual clutter obscuring Dangerous spikes or player feet during fast scroll.
+
+### M5 — Audio (Original synth cues & teardown)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [003](../specs/003-audio.md)
+- **Depends on:** M3
+- **Scope:** Original synthesized cues wired through `AudioManager` on `EventLoop` facts (jump, bouncy launch, fast-fall land, stomp, personal best, game over, pause tick, optional ambient loop), first-gesture activation, mute persistence, blur suspend, per-cue cooldown, and restart teardown.
+- **Tests:** Unit tests with mocked audio port (gating, cooldown, blur, disposal); manual browser verification for autoplay and rapid restarts.
+- **Risks:** Clipping during rapid landings/stomps; leaked audio across scene restarts.
+
+### M6 — Complete game (End-to-end integration)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [000](../specs/000-product-requirements.md)–[008](../specs/008-testing.md)
+- **Depends on:** M3, M4, M5
+- **Scope:** Full `title` → `playing` → `paused` → `gameover` → `Restart` flow exercising all three platform types, patrol enemies, audio/motion preferences, and persisted high scores.
+- **Tests:** Full `npm run check` passing cleanly with no M0 marker remnants.
+- **Risks:** Subtle state leaks between consecutive runs.
+
+### M7 — Automated play (Seeded normal-play replays)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [008](../specs/008-testing.md), [balance review](balance-review.md)
+- **Depends on:** M6
+- **Scope:** Fixed-tick automated climber attempts in `tests/helpers/pilot.ts` running under normal rules across multiple seeds, measuring peak block score, survival duration, stomps, and zero-softlock invariant. Document assisted rehearsals separately from normal play.
+- **Tests:** Deterministic seeded integration suite with measured timeout budgets.
+- **Risks:** Bot failing to represent human timing on fast-fall stomps.
+
+### M8 — Balance (Difficulty ramp & strategy comparison)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [001](../specs/001-gameplay.md), [balance review](balance-review.md)
+- **Depends on:** M7
+- **Scope:** Compare cautious vs. aggressive stomp/bouncy strategies, scroll speed ramp, platform spawn weights, and coyote/buffer windows against target feel; record findings and tuned constants in [balance-review.md](balance-review.md).
+- **Tests:** Re-run seeded replays after any tuning change and confirm zero regressions.
+- **Risks:** Scroll ramp outpacing reachable tier gaps at high altitude.
+
+### M9 — Polish (Presentation & motion review)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [002](../specs/002-visual-design.md), [003](../specs/003-audio.md), [005](../specs/005-ui-navigation.md)
+- **Depends on:** M8
+- **Scope:** Review visuals, contrast, typography, reduced-motion behavior, and audio mix at actual play size and high scroll speeds before release prep.
+- **Tests:** Presentation review + updated approved visual baselines.
+- **Risks:** Minor visual/readability friction hidden in static screenshots.
+
+### M10 — Live play (Ordinary build & device check)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [000](../specs/000-product-requirements.md), [008](../specs/008-testing.md)
+- **Depends on:** M9
+- **Scope:** Normal-play testing of the ordinary production build on desktop keyboard and available mobile touch devices; fix discovered usability or control-feel issues.
+- **Tests:** Recorded playtest notes; explicitly report any unavailable physical devices.
+- **Risks:** Desktop emulation masking real thumb reach or mobile browser chrome behavior.
+
+### M11 — Distribution (Release candidate)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [009](../specs/009-ci-cd.md), [release candidate](release-candidate.md)
+- **Depends on:** M10
+- **Scope:** Verify release ZIP archive, SHA-256 checksum, extracted path previews (`/` and `/games/exp-game-1/`), and complete [release-candidate.md](release-candidate.md).
+- **Tests:** `npm run check` and clean extracted build smoke test.
+- **Risks:** Asset path issues under subpath hosting.
+
+### M12 — Store (Authorized publication prep)
+
+- **Approval:** Pending | **Progress:** Not started (`[ ]`)
+- **Specs:** [itch.io listing](itch-io/README.md)
+- **Depends on:** M11
+- **Scope:** Generate gameplay screenshots via `npm run listing:demo`, preview the embedded draft build, and keep release publication strictly gated behind owner authorization.
+- **Tests:** Verified listing assets and draft release preview.
+- **Risks:** External publication or tag release triggered before owner sign-off.
