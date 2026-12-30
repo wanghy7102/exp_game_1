@@ -21,12 +21,25 @@ export const playerBounds = { width: 28, height: 36 } as const;
 export const platformDefaults = {
   height: 14,
   normalWidth: 96,
+  bouncyWidth: 88,
+  dangerousWidth: 84,
   landingTolerancePx: 8,
+  hazardClearancePx: 36,
 } as const;
 
-/** Shared camera auto-scroll, follow, spawning, and culling bounds. */
+/** Shared patrol enemy dimensions, speed, and top-stomp tolerance. */
+export const enemyBounds = {
+  width: 28,
+  height: 24,
+  speedPxPerSec: 75,
+  stompTolerancePx: 10,
+} as const;
+
+/** Shared camera auto-scroll, speed ramp, follow, spawning, and culling bounds. */
 export const cameraConfig = {
   baseAutoScrollPxPerSec: 36,
+  maxAutoScrollPxPerSec: 150,
+  scrollRampBlocks: 60,
   followTopRatio: 0.42,
   spawnAheadPx: 256,
   cullBelowPx: 128,

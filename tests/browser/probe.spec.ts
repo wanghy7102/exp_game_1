@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 test("probe is restricted to the fixture server", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&fixture=dangerous");
   await expect(page.locator("canvas")).toBeVisible();
   expect(await page.locator("canvas").getAttribute("data-player-x")).toBeNull();
   expect(await page.locator("canvas").getAttribute("data-score")).toBeNull();
   expect(await page.locator("canvas").getAttribute("data-screen")).toBeNull();
+  expect(
+    await page.locator("canvas").getAttribute("data-death-reason"),
+  ).toBeNull();
 
   await page.goto("http://127.0.0.1:4174/?seed=42");
   const canvas = page.locator("canvas");
@@ -20,6 +23,39 @@ test("probe is restricted to the fixture server", async ({ page }) => {
   await expect
     .poll(async () => Number(await canvas.getAttribute("data-player-y")))
     .toBeLessThan(startY);
+  await page.keyboard.up("KeyW");
+});
+
+test("browser-test fixtures verify bouncy, dangerous, and stomp outcomes", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:4174/?fixture=bouncy");
+  const canvas = page.locator("canvas");
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-bounces")))
+    .toBeGreaterThanOrEqual(1);
+  await page.keyboard.up("KeyW");
+
+  await page.goto("http://127.0.0.1:4174/?fixture=dangerous");
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.keyboard.down("KeyW");
+  await expect(canvas).toHaveAttribute("data-death-reason", "spike");
+  await expect(page.locator("#screen-gameover")).toBeVisible();
+  await page.keyboard.up("KeyW");
+
+  await page.goto("http://127.0.0.1:4174/?fixture=stomp");
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-player-y")))
+    .toBeLessThan(430);
+  await page.keyboard.down("KeyD");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-stomps")))
+    .toBeGreaterThanOrEqual(1);
+  await page.keyboard.up("KeyD");
   await page.keyboard.up("KeyW");
 });
 

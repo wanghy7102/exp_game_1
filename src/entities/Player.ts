@@ -14,6 +14,8 @@ const fastFallGravityMultiplier = 1.8;
 const maxFallSpeedPxPerSec = 900;
 const maxFastFallSpeedPxPerSec = 1260;
 const jumpVelocityPxPerSec = -680;
+const bouncyVelocityPxPerSec = -860;
+const stompBounceVelocityPxPerSec = -560;
 const jumpReleaseVelocityMultiplier = 0.5;
 const maxHorizontalSpeedPxPerSec = 260;
 const groundAccelPxPerSec2 = 2200;
@@ -56,6 +58,12 @@ export class Player {
       loop.on("move", () => this.step(loop)),
       loop.on("playerLanded", ({ platformTop }) =>
         this.land(loop, platformTop),
+      ),
+      loop.on("playerBounced", ({ platformTop }) =>
+        this.bounce(loop, platformTop, bouncyVelocityPxPerSec, true),
+      ),
+      loop.on("enemyStomped", ({ enemyTop }) =>
+        this.bounce(loop, enemyTop, stompBounceVelocityPxPerSec, true),
       ),
       loop.on("playerDied", () => this.die()),
       loop.on("render", () => this.emitRender(loop)),
@@ -189,6 +197,31 @@ export class Player {
     this.grounded = true;
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpCutApplied = false;
+    loop.emit({
+      type: "playerSettled",
+      x: this.x,
+      y: this.y,
+      height: playerBounds.height,
+      vy: this.vy,
+      grounded: this.grounded,
+      alive: this.alive,
+    });
+  }
+
+  /** Launch player upward from a Bouncy pad or enemy stomp. */
+  private bounce(
+    loop: EventLoop<Events>,
+    surfaceTop: number,
+    velocity: number,
+    lockJumpCut: boolean,
+  ) {
+    this.y = surfaceTop - playerBounds.height;
+    this.vy = velocity;
+    this.grounded = false;
+    this.coyoteTicks = 0;
+    this.jumpBufferTicks = 0;
+    this.jumpCutApplied = lockJumpCut;
+    this.hasClimbed = true;
     loop.emit({
       type: "playerSettled",
       x: this.x,
