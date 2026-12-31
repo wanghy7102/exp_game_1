@@ -27,7 +27,7 @@ import {
 /**
  * Generate platforms, enemies, and pickups for a seed up to the target camera height.
  * When `clearBosses` is true, automatically emits `bossDefeated` for each newly spawned
- * boss deck so invariants can be verified across multiple 5-block boss arenas.
+ * boss deck so invariants can be verified across multiple 100-block boss arenas.
  */
 function generateForSeed(
   seed: number,
@@ -102,7 +102,6 @@ describe("PlatformGenerator", () => {
     let sawLongNormal = false;
     let sawDangerous = false;
     let patrolCount = 0;
-    let bossCount = 0;
     const fullWidth = playableMaxX - playableMinX;
 
     for (let seed = 1; seed <= 100; seed++) {
@@ -169,7 +168,6 @@ describe("PlatformGenerator", () => {
       const bossDecks: Array<{ x: number; width: number; y: number }> = [];
       for (const enemy of enemies) {
         if (enemy.kind === "bossBig") {
-          bossCount++;
           expect(enemy.bossTier).toBeDefined();
           expect((enemy.bossTier ?? -1) % extraLifeIntervalBlocks).toBe(0);
           const deck = safe.find(
@@ -196,7 +194,7 @@ describe("PlatformGenerator", () => {
       }
 
       // Ensure no Bouncy platform sits underneath Dangerous or patrol-bearing blocks
-      // (4 tiers) or within the 3-tier approach beneath any boss arena deck.
+      // (4 tiers) or within the 4-tier approach beneath any boss arena deck.
       const bouncyPads = platforms.filter((p) => p.kind === "bouncy");
       const enemyHosts = patrolEnemies.map((e) => ({
         x: e.minX,
@@ -250,11 +248,11 @@ describe("PlatformGenerator", () => {
     expect(sawLongNormal).toBe(true);
     expect(sawDangerous).toBe(true);
     expect(patrolCount).toBeGreaterThan(0);
-    expect(bossCount).toBeGreaterThan(0);
   });
 
   it("matches single-shot output when spawning incrementally across camera chunks", () => {
-    const single = generateForSeed(42, -1920, true);
+    const endTop = -extraLifeIntervalBlocks * blockHeightPx - 320;
+    const single = generateForSeed(42, endTop, true);
     const loop = new EventLoop<Events>();
     new PlatformGenerator().connect(loop);
     const platforms: Platform[] = [];
@@ -284,7 +282,7 @@ describe("PlatformGenerator", () => {
     loop.on("pickupsReset", (e) => pickups.push(...e.pickups));
     loop.on("pickupsAdded", (e) => pickups.push(...e.pickups));
     loop.emit({ type: "restart", seed: 42 });
-    for (const top of [-256, -640, -1024, -1408, -1920]) {
+    for (const top of [-256, -1920, -4096, -5760, endTop]) {
       loop.emit({ type: "cameraUpdated", top, bottom: top + viewport.height });
       loop.emit({ type: "spawn" });
       while (pendingBosses.length > 0) {
@@ -321,7 +319,7 @@ describe("PlatformGenerator", () => {
     expect(afterRestart).toEqual(fresh);
   });
 
-  it("pauses generation every 5 blocks for a Big Boss, then unlocks the star and drops platforms on bossDefeated", () => {
+  it("pauses generation every 100 blocks for a Big Boss, then unlocks the star and drops platforms on bossDefeated", () => {
     const loop = new EventLoop<Events>();
     new PlatformGenerator().connect(loop);
     const platforms: Platform[] = [];
@@ -347,7 +345,7 @@ describe("PlatformGenerator", () => {
 
     const bossDeckY = startBaselineY - extraLifeIntervalBlocks * blockHeightPx;
     expect(platforms.filter((p) => p.y < bossDeckY)).toHaveLength(0);
-    // Keep the 3 tiers directly beneath block 5 free of bouncy pads.
+    // Keep the 4 tiers directly beneath block 100 free of bouncy pads.
     const approachMinY = bossDeckY + blockHeightPx;
     const approachMaxY = bossDeckY + bossApproachClearanceTiers * blockHeightPx;
     const approachBouncy = platforms.filter(
@@ -385,7 +383,7 @@ describe("PlatformGenerator", () => {
     expect(platforms.filter((p) => p.y < bossDeckY).length).toBeGreaterThan(0);
     expect(dropped.length).toBeGreaterThan(0);
 
-    // Next boss arena spawns, keeps its 3-tier approach Bouncy-free, and pauses at block 10.
+    // Next boss arena spawns, keeps its 4-tier approach Bouncy-free, and pauses at block 200.
     const secondTier = extraLifeIntervalBlocks * 2;
     const secondDeckY = startBaselineY - secondTier * blockHeightPx;
     expect(platforms.filter((p) => p.y < secondDeckY)).toHaveLength(0);

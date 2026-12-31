@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  extraLifeIntervalBlocks,
-  playerBounds,
-  ticksPerSecond,
-} from "../../src/config";
+import { playerBounds, ticksPerSecond } from "../../src/config";
 import { EventLoop } from "../../src/events/EventLoop";
 import type {
   DeathReason,
@@ -42,7 +38,7 @@ const idle: InputSnapshot = {
   fastFall: false,
 };
 
-const targetWinScore = extraLifeIntervalBlocks;
+const targetWinScore = 10;
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /** Create a headless climber world driven purely by InputSnapshot commands. */

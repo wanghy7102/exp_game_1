@@ -20,7 +20,7 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 - **State transitions:** `title` → `playing` → `paused` (explicit pause or window blur) ↔ `playing`; `playing` → `gameover` (loss when extra lives = `0`); `paused`/`gameover` → `playing` (clean restart).
 - **Observable results:**
   - Every vertical block climbed above the run's previous peak awards `+1` score ([Scoring](006-scoring.md)).
-  - Touching a floating **Extra-Life Star** (every `5` blocks on a full-width safe Boss Arena deck, after clearing the boss wave) collects a stackable extra life displayed beside the player icon in the top-left HUD.
+  - Touching a floating **Extra-Life Star** (every `100` blocks on a full-width safe Boss Arena deck, after clearing the boss wave) collects a stackable extra life displayed beside the player icon in the top-left HUD.
   - Falling below the bottom edge of the peak-following camera, touching a **Dangerous** spike platform, or touching a patrol enemy from the side or below consumes 1 extra life to rescue the player onto the nearest safe visible ledge below (with `2.0 s` invulnerability), or ends the run when holding `0` extra lives.
   - No authored ending exists; success is measured by beating personal best block height and avoiding hazards and fall-offs.
 - **Measurable play outcomes (tracked via seeded replays in `tests/helpers/pilot.ts`):**

@@ -13,7 +13,6 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../events/types";
-import { createAltitudeLabelPool, drawAltitudeLines } from "./DrawAltitude";
 import { syncEnemiesWithDrops } from "./DrawBoss";
 import {
   drawBouncyPlatform,
@@ -30,12 +29,10 @@ import {
 import { drawExtraLifePickups } from "./DrawStar";
 import { VisualEffects } from "./Effects";
 
-const labelPoolSize = 4;
-
 /**
  * Draw the original pixel/geometric tower scene: parallax masonry, brick walls,
- * labeled 5-block altitude markers, shape-distinct platforms, animated patrol
- * enemies, expressive player silhouette, dust particles, and reduced-motion shake.
+ * shape-distinct platforms, animated patrol enemies, expressive player silhouette,
+ * dust particles, and reduced-motion shake.
  */
 export class GameRenderer {
   private cameraTop = 0;
@@ -45,25 +42,14 @@ export class GameRenderer {
   private reducedMotion = false;
   private animTicks = 0;
   private readonly effects = new VisualEffects();
-  private labels: Phaser.GameObjects.Text[] = [];
   private lastPlayerCenterX = viewport.width / 2;
 
-  /** Subscribe to simulation render & fact events; dispose all objects on teardown. */
-  connect(
-    loop: EventLoop<Events>,
-    graphics: Phaser.GameObjects.Graphics,
-    scene?: Phaser.Scene,
-  ) {
-    this.labels = scene ? createAltitudeLabelPool(scene, labelPoolSize) : [];
-    const off = combineUnsubscribes([
+  /** Subscribe to simulation render & fact events; returns listener teardown. */
+  connect(loop: EventLoop<Events>, graphics: Phaser.GameObjects.Graphics) {
+    return combineUnsubscribes([
       this.subscribeEffects(loop),
       this.subscribeRender(loop, graphics),
     ]);
-    return () => {
-      off();
-      for (const label of this.labels) label.destroy();
-      this.labels = [];
-    };
   }
 
   /** Play dust/spark bursts and shake for a defeated or hit enemy. */
@@ -207,7 +193,6 @@ export class GameRenderer {
     graphics.clear();
     graphics.fillStyle(palette.background).fillRect(0, 0, width, height);
     drawMasonryBackdrop(graphics, this.cameraTop);
-    drawAltitudeLines(graphics, this.cameraTop, this.labels);
     this.drawPlatforms(graphics, shake.x, shake.y);
     const starTicks = this.reducedMotion ? 0 : this.animTicks;
     drawExtraLifePickups(

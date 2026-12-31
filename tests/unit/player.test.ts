@@ -225,19 +225,19 @@ describe("Player kinematics", () => {
     const padded = padH.step({ left: true });
     expect(padded.vx).toBeCloseTo(320 - airAccel, 5);
 
-    // Hitting either solid wall BEFORE knockback expires clears knockback immediately.
+    // Hitting either solid wall BEFORE knockback expires (7 ticks) clears knockback immediately.
     const leftWallH = createHarness();
-    leftWallH.stompBoss(400, -1600, -550);
-    // 10 ticks at -1600 px/s moves 267 px > (226 - 6 = 220 px), hitting wall while knockback > 0.
-    for (let i = 0; i < 9; i++) leftWallH.step();
+    leftWallH.stompBoss(400, -3000, -550);
+    // 5 ticks at -3000 px/s moves 250 px > (226 - 6 = 220 px), hitting wall while knockback > 0.
+    for (let i = 0; i < 4; i++) leftWallH.step();
     const clampedLeft = leftWallH.step();
     expect(clampedLeft.x).toBe(minPlayerX);
     expect(clampedLeft.vx).toBe(0);
     expect(leftWallH.step({ right: true }).vx).toBeGreaterThan(0);
 
     const rightWallH = createHarness();
-    rightWallH.stompBoss(400, 1600, -550);
-    for (let i = 0; i < 9; i++) rightWallH.step();
+    rightWallH.stompBoss(400, 3000, -550);
+    for (let i = 0; i < 4; i++) rightWallH.step();
     const clampedRight = rightWallH.step();
     expect(clampedRight.x).toBe(maxPlayerX);
     expect(clampedRight.vx).toBe(0);

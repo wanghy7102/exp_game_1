@@ -2,8 +2,6 @@
 export const palette = {
   background: 0x0e192b,
   masonry: 0x132238,
-  blockLine: 0x1b2e4b,
-  majorBlockLine: 0x2f4f7d,
   wallBase: 0x243b5e,
   wallMortar: 0x16263f,
   wallEdge: 0x5c85b8,

@@ -9,7 +9,7 @@ export const fixedStepSeconds = 1 / ticksPerSecond;
 export const blockHeightPx = 64;
 
 /** Vertical interval in blocks between full-width Boss Arena / Extra-Life Star decks. */
-export const extraLifeIntervalBlocks = 5;
+export const extraLifeIntervalBlocks = 100;
 
 /** Floating Extra-Life Totem pickup dimensions and deck hover clearance in pixels. */
 export const extraLifeBounds = {
@@ -21,7 +21,7 @@ export const extraLifeBounds = {
 /** Post-rescue invulnerability duration in fixed 60 Hz ticks (2.0 s). */
 export const rescueInvulnerabilityTicks = 120;
 
-/** Stage-1 Big Boss stats and split geometry on every 5-block arena deck. */
+/** Stage-1 Big Boss stats and split geometry on 100-block arena decks. */
 export const bossBigConfig = {
   width: 68,
   height: 56,
@@ -51,10 +51,10 @@ export const bossMidConfig = {
  * Angles are measured from vertical (`0` = straight up; `sin` -> X, `cos` -> Y).
  */
 export const bossBounceConfig = {
-  speedPxPerSec: 640,
-  minAngleRad: (18 * Math.PI) / 180,
-  maxAngleRad: (42 * Math.PI) / 180,
-  knockbackTicks: 12,
+  speedPxPerSec: 590,
+  minAngleRad: (10 * Math.PI) / 180,
+  maxAngleRad: (24 * Math.PI) / 180,
+  knockbackTicks: 7,
 } as const;
 
 /** World Y coordinate of the starting base floor top (Y increases downward). */

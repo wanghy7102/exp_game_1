@@ -5,7 +5,6 @@
 - **Resolution:** `480×640` portrait logical canvas scaled with `Phaser.Scale.FIT` (`pixelArt: true`).
 - **Palette (high figure-ground contrast on dark slate interior):**
   - Tower background: `#0e192b` with subtle parallax masonry `#132238`
-  - Altitude grid: `#1b2e4b` (minor block every `64 px`), `#2f4f7d` (major 5-block line with `#6e93bd` label)
   - Solid brick walls (`6 px` rails aligned to physics bounds): `#243b5e`, mortar `#16263f`, edge `#5c85b8`
   - **Normal** platform: `#8ea9c4`, cap `#dbe9f7`, shadow `#4f6885`
   - **Bouncy** pad: `#1f6b4b`, cap `#62f5a9`, chevron `#d8ffe8`
@@ -35,14 +34,14 @@
 | Asset                                                                                                                      | Source / Creator                             | License                                              | Permitted uses                         | Transformations                         | AI assistance                                            |
 | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------- | --------------------------------------- | -------------------------------------------------------- |
 | Procedural tower graphics (`src/rendering/GameRenderer.ts`, `src/rendering/DrawPrimitives.ts`, `src/rendering/Effects.ts`) | Original in-repo TypeScript rendering code   | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime Phaser Canvas primitives        | Generated with AI coding assistant under owner direction |
-| System monospace font (`index.html`, altitude labels)                                                                      | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                    | None                                                     |
+| System monospace font (`index.html`, HUD/UI)                                                                               | Operating system / browser default monospace | System font (not bundled)                            | Display only                           | None                                    | None                                                     |
 | Procedural synth audio (`src/audio/AudioManager.ts`, `src/audio/SynthCues.ts`, `src/audio/SoundEffects.ts`)                | Original in-repo PCM WAV synthesis           | Private repository (unlicensed; all rights reserved) | Project preview & archive distribution | Runtime mono 11.025 kHz WAV data URLs   | Generated with AI coding assistant under owner direction |
 | Store cover art (`docs/itch-io/cover.png`, `630×500`)                                                                      | Original in-repo Canvas artwork              | Private repository (unlicensed; all rights reserved) | Store listing preview                  | Rendered from game palette at `630×500` | Generated with AI coding assistant under owner direction |
 
 ## Presentation review (M9)
 
 - **Figure-ground contrast:** `#72ebd9` player, `#62f5a9` bouncy cap, `#ff6b6b`/`#ffe4e4` spikes, and `#e67e36`/`#ffd166` patrol enemy remain clearly separable against the `#0e192b` slate interior and `#132238` masonry without relying solely on hue.
-- **Typography & spacing:** System monospace labels (`11 px`) align cleanly beside `6 px` brick walls at 5-block intervals; HUD buttons keep `>= 44 px` touch targets with zero canvas overlap on desktop (`960×800`) and mobile (`390×844`).
+- **Typography & spacing:** System monospace labels (`11 px`) align cleanly beside `6 px` brick walls at 5-block intervals (historical M9 review; world-space altitude lines and labels were later removed in #52); HUD buttons keep `>= 44 px` touch targets with zero canvas overlap on desktop (`960×800`) and mobile (`390×844`).
 - **Motion & accessibility:** `prefers-reduced-motion: reduce` defaults the UI to `Motion: Reduced` (verified via Playwright) and clears/suppresses particles, bounce compression, and micro-shake immediately.
 - **Audio mix:** Cooldown (`45 ms`), hard-landing gate (`>= 500 px/s`), standalone pause-safe `die`/`ui` cues, and blur/mute teardown verified in unit tests; physical speaker clipping check remains deferred to M10 hardware review.
 - **Code hygiene:** Stateless draw routines extracted into `src/rendering/DrawPrimitives.ts`; ESLint passes with 0 errors and 0 warnings.

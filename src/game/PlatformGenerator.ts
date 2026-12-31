@@ -53,7 +53,7 @@ const enemyChance = 0.18;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
- * Every `extraLifeIntervalBlocks` (5 blocks) spawns a full-width Boss Arena deck
+ * Every `extraLifeIntervalBlocks` (100 blocks) spawns a full-width Boss Arena deck
  * that pauses upward generation until the splitting boss wave is defeated, then
  * reveals the star and drops the newly unlocked platforms down from above.
  */
