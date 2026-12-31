@@ -111,3 +111,95 @@ it("retains a failed write when even reading preferences is blocked", () => {
   expect(memory.write(true)).toBe(false);
   expect(memory.read()).toBe(true);
 });
+
+it("ignores AbortError and stale rejections while allowing cue retriggers", async () => {
+  let rejectFirst: (err: Error) => void = () => undefined;
+  let calls = 0;
+  const music = {
+    loop: false,
+    paused: true,
+    currentTime: 0,
+    onended: null,
+    play: vi.fn(() => {
+      calls++;
+      if (calls === 1) {
+        return new Promise<void>((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve();
+    }),
+    pause: vi.fn(),
+  };
+  const cue = {
+    loop: false,
+    paused: true,
+    currentTime: 0.9,
+    onended: null as ((ev: Event) => unknown) | null,
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(),
+  };
+  const audio = new AudioManager(music);
+  audio.activate();
+  audio.pause(true);
+  const abortErr = new Error("interrupted");
+  abortErr.name = "AbortError";
+  rejectFirst(abortErr);
+  await Promise.resolve();
+  audio.pause(false);
+  expect(music.play).toHaveBeenCalledTimes(2);
+
+  // Retriggering rewinds currentTime and plays again even without prior onended.
+  audio.play(cue);
+  expect(cue.currentTime).toBe(0);
+  cue.currentTime = 0.08;
+  audio.play(cue);
+  expect(cue.currentTime).toBe(0);
+  expect(cue.play).toHaveBeenCalledTimes(2);
+});
+
+it("ignores stale NotAllowedError after a newer activate and resets on active rejection", async () => {
+  const rejectors: ((err: Error) => void)[] = [];
+  const music = {
+    loop: false,
+    paused: true,
+    currentTime: 0,
+    onended: null,
+    play: vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectors.push(reject);
+        }),
+    ),
+    pause: vi.fn(),
+  };
+  const audio = new AudioManager(music);
+  audio.activate();
+  audio.pause(true);
+  audio.pause(false);
+  expect(music.play).toHaveBeenCalledTimes(2);
+
+  const notAllowed = new Error("blocked");
+  notAllowed.name = "NotAllowedError";
+  // First rejection is stale and must not disable audio.
+  rejectors[0]?.(notAllowed);
+  await Promise.resolve();
+  const cue = {
+    loop: false,
+    paused: true,
+    currentTime: 0,
+    onended: null,
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(),
+  };
+  audio.play(cue);
+  expect(cue.play).toHaveBeenCalledTimes(1);
+
+  // Active rejection disables playback until the next activate() gesture.
+  rejectors[1]?.(notAllowed);
+  await Promise.resolve();
+  audio.play(cue);
+  expect(cue.play).toHaveBeenCalledTimes(1);
+  audio.activate();
+  expect(music.play).toHaveBeenCalledTimes(3);
+});
