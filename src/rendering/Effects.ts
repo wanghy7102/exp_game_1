@@ -6,12 +6,17 @@ interface Particle {
   size: number;
   color: number;
   life: number;
+  gravityScale: number;
 }
 
 const maxParticles = 48;
 const particleGravityPxPerSec2 = 360;
 const defaultShakeFrames = 8;
 const defaultShakeStrengthPx = 4;
+const defaultBurstLife = 18;
+const radialBurstLife = 28;
+const radialInnerSpeedRatio = 0.62;
+const radialGravityScale = 0.2;
 
 /**
  * Own transient dust/spark particles, bounce pad flash timers, and brief
@@ -60,7 +65,42 @@ export class VisualEffects {
         vy: -speed * (0.4 + Math.abs(spread) * 0.5),
         size: i % 2 === 0 ? 4 : 3,
         color,
-        life: 18,
+        life: defaultBurstLife,
+        gravityScale: 1,
+      });
+    }
+  }
+
+  /** Append one particle, evicting the oldest entry at the maxParticles cap. */
+  private pushParticle(particle: Particle) {
+    if (this.particles.length >= maxParticles) this.particles.shift();
+    this.particles.push(particle);
+  }
+
+  /** Emit a large 360° dual-ring radial starburst unless reducedMotion is active. */
+  radialBurst(
+    x: number,
+    y: number,
+    colors: readonly number[],
+    count: number,
+    speed = 210,
+    size = 7,
+  ) {
+    if (this.reducedMotion || count <= 0 || colors.length === 0) return;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const isOuter = i % 2 === 0;
+      const ringSpeed = isOuter ? speed : speed * radialInnerSpeedRatio;
+      const color = colors[i % colors.length] ?? 0xffffff;
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(angle) * ringSpeed,
+        vy: Math.sin(angle) * ringSpeed,
+        size: isOuter ? size : Math.max(4, size - 2),
+        color,
+        life: radialBurstLife,
+        gravityScale: radialGravityScale,
       });
     }
   }
@@ -98,7 +138,7 @@ export class VisualEffects {
     }
     this.particles = this.particles.filter((p) => {
       p.life--;
-      p.vy += particleGravityPxPerSec2 * dtSeconds;
+      p.vy += particleGravityPxPerSec2 * p.gravityScale * dtSeconds;
       p.x += p.vx * dtSeconds;
       p.y += p.vy * dtSeconds;
       return p.life > 0;

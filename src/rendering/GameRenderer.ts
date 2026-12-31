@@ -22,7 +22,7 @@ import {
   palette,
   type PlayerFrame,
 } from "./DrawPrimitives";
-import { drawExtraLifePickups } from "./DrawTotem";
+import { drawExtraLifePickups } from "./DrawStar";
 import { VisualEffects } from "./Effects";
 
 const majorBlockInterval = 5;
@@ -93,19 +93,28 @@ export class GameRenderer {
     this.effects.burst(this.lastPlayerCenterX, top, palette.bouncyCap, 6, 95);
   }
 
-  /** Play golden burst and shake on Extra-Life Totem rescue. */
-  private onPlayerRescued(x: number, y: number) {
-    const cx = x + playerBounds.width / 2;
-    const cy = y + playerBounds.height / 2;
-    this.effects.shake(5, 10);
-    this.effects.burst(cx, cy, palette.totemHighlight, 14, 150);
+  /** Play a large 360° dual-ring starburst for star collection or rescue. */
+  private starBurst(x: number, y: number, save: boolean) {
+    const { width, height } = save ? playerBounds : extraLifeBounds;
+    const colors = [
+      palette.totemGold,
+      palette.totemHighlight,
+      palette.totemGem,
+    ];
+    if (save) this.effects.shake(5, 10);
+    this.effects.radialBurst(
+      x + width / 2,
+      y + height / 2,
+      colors,
+      save ? 20 : 24,
+      save ? 190 : 210,
+      save ? 6 : 7,
+    );
   }
 
   /** Connect motion preferences and gameplay fact events to VisualEffects. */
   private subscribeEffects(loop: EventLoop<Events>) {
     const fx = this.effects;
-    const halfTotemW = extraLifeBounds.width / 2;
-    const halfTotemH = extraLifeBounds.height / 2;
     return combineUnsubscribes([
       loop.on("motionPreference", ({ reduced }) => {
         this.reducedMotion = reduced;
@@ -115,10 +124,8 @@ export class GameRenderer {
         this.animTicks = 0;
         fx.reset();
       }),
-      loop.on("extraLifeCollected", ({ x, y }) =>
-        fx.burst(x + halfTotemW, y + halfTotemH, palette.totemGold, 12, 130),
-      ),
-      loop.on("playerRescued", ({ x, y }) => this.onPlayerRescued(x, y)),
+      loop.on("extraLifeCollected", ({ x, y }) => this.starBurst(x, y, false)),
+      loop.on("playerRescued", ({ x, y }) => this.starBurst(x, y, true)),
       loop.on("advance", () => {
         this.animTicks++;
         fx.step(fixedStepSeconds);
@@ -187,16 +194,14 @@ export class GameRenderer {
     drawMasonryBackdrop(graphics, this.cameraTop);
     this.drawAltitudeLines(graphics);
     this.drawPlatforms(graphics, shake.x, shake.y);
-    const bobPx = this.reducedMotion
-      ? 0
-      : Math.round(Math.sin(this.animTicks / 10) * 3);
+    const starTicks = this.reducedMotion ? 0 : this.animTicks;
     drawExtraLifePickups(
       graphics,
       this.pickups,
       this.cameraTop,
       shake.x,
       shake.y,
-      bobPx,
+      starTicks,
     );
     drawEnemies(graphics, this.enemies, this.cameraTop, shake.x, shake.y);
     drawPlayer(

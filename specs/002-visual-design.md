@@ -13,7 +13,7 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 1. Tower background and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
 2. Subtle vertical block/altitude markers
 3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
-4. Floating **Extra-Life Totem** pickups
+4. Floating **Extra-Life Star** pickups
 5. Patrol enemies
 6. Player character (with clear landing/jump/fast-fall silhouette and post-rescue golden aura)
 7. Transient effects and particles (skipped/toned down under reduced motion)
@@ -28,7 +28,7 @@ Every interactive object must be recognizable by **shape/silhouette and iconogra
 - **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
 - **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
-- **Extra-Life Totem:** Floating golden winged charm with a mint-teal core gem matching the player color (gentle vertical bob stopped under reduced motion).
+- **Extra-Life Star:** Floating golden 5-point star with drop shadow, bright inner highlight, and sparkle accent (gentle vertical bob stopped under reduced motion; triggers a large 360° dual-ring starburst on pickup).
 - **Post-rescue aura:** Golden rectangular outline around the player (blinking every `4` ticks; steady solid border under reduced motion).
 - **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
 - **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).

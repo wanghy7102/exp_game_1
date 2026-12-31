@@ -48,4 +48,25 @@ describe("VisualEffects", () => {
     expect(fx.getParticles()).toHaveLength(0);
     expect(fx.getShakeOffset()).toEqual({ x: 0, y: 0 });
   });
+
+  it("emits a bigger 360-degree dual-ring radialBurst across all four quadrants and honors reducedMotion", () => {
+    const fx = new VisualEffects();
+    fx.radialBurst(200, 300, [0xffd166, 0xfff3b0, 0x72ebd9], 24, 210, 7);
+    const particles = fx.getParticles();
+    expect(particles).toHaveLength(24);
+    expect(particles.some((p) => p.size >= 7)).toBe(true);
+    expect(particles.some((p) => p.vx > 0 && p.vy < 0)).toBe(true);
+    expect(particles.some((p) => p.vx < 0 && p.vy < 0)).toBe(true);
+    expect(particles.some((p) => p.vx < 0 && p.vy > 0)).toBe(true);
+    expect(particles.some((p) => p.vx > 0 && p.vy > 0)).toBe(true);
+
+    // Enforces maxParticles = 48 cap.
+    fx.radialBurst(200, 300, [0xffd166], 40, 210, 7);
+    expect(fx.getParticles()).toHaveLength(48);
+
+    // Suppressed cleanly when reducedMotion is enabled.
+    fx.setReducedMotion(true);
+    fx.radialBurst(200, 300, [0xffd166], 24, 210, 7);
+    expect(fx.getParticles()).toHaveLength(0);
+  });
 });
