@@ -46,6 +46,17 @@ export const bossMidConfig = {
   minionCenterSpeedPxPerSec: 68,
 } as const;
 
+/**
+ * Randomized directional knockback when stomping a Stage-1 or Stage-2 boss.
+ * Angles are measured from vertical (`0` = straight up; `sin` -> X, `cos` -> Y).
+ */
+export const bossBounceConfig = {
+  speedPxPerSec: 640,
+  minAngleRad: (18 * Math.PI) / 180,
+  maxAngleRad: (42 * Math.PI) / 180,
+  knockbackTicks: 12,
+} as const;
+
 /** World Y coordinate of the starting base floor top (Y increases downward). */
 export const startBaselineY = 560;
 

@@ -99,6 +99,8 @@ export type Events = {
     enemyTop: number;
     enemyKind?: EnemyKind;
     fastFalling?: boolean;
+    bounceVx?: number;
+    bounceVy?: number;
   };
   bossDefeated: {
     type: "bossDefeated";

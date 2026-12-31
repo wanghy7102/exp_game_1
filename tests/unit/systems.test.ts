@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  bossBounceConfig,
   enemyBounds,
   platformDefaults,
   playerBounds,
@@ -18,6 +19,7 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../../src/events/types";
+import { pickBossBounceVelocity } from "../../src/game/BossBounce";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { findRescuePosition } from "../../src/game/RescuePosition";
@@ -772,14 +774,49 @@ describe("M2 systems", () => {
     expect(pos.x).toBeLessThan(300);
   });
 
-  it("forwards fastFalling and enemyKind on boss enemyStomped events", () => {
-    const loop = new EventLoop<Events>();
-    new CollisionResolver().connect(loop);
-    const stomps: Array<{ enemyKind?: string; fastFalling?: boolean }> = [];
-    loop.on("enemyStomped", ({ enemyKind, fastFalling }) => {
-      stomps.push({ enemyKind, fastFalling });
-    });
-    const boss: Enemy = {
+  it("forwards fastFalling and deterministic random bounce velocities for boss stomps only", () => {
+    const sampleStomps = (seed: number, enemy: Enemy, count: number) => {
+      const loop = new EventLoop<Events>();
+      new CollisionResolver().connect(loop);
+      const stomps: Array<{
+        enemyKind?: string;
+        fastFalling?: boolean;
+        bounceVx?: number;
+        bounceVy?: number;
+      }> = [];
+      loop.on(
+        "enemyStomped",
+        ({ enemyKind, fastFalling, bounceVx, bounceVy }) => {
+          stomps.push({ enemyKind, fastFalling, bounceVx, bounceVy });
+        },
+      );
+      loop.emit({ type: "restart", seed });
+      loop.emit({ type: "platformsSnapshot", platforms: [] });
+      loop.emit({ type: "enemiesSnapshot", enemies: [enemy] });
+      loop.emit({ type: "pickupsSnapshot", pickups: [] });
+      for (let i = 0; i < count; i++) {
+        loop.emit({
+          type: "playerMoved",
+          x: 110,
+          y: 300 - playerBounds.height + 6,
+          prevY: 300 - playerBounds.height - 4,
+          vx: 0,
+          vy: 600,
+          width: playerBounds.width,
+          height: playerBounds.height,
+          hasClimbed: true,
+          alive: true,
+          fastFalling: true,
+          invulnerable: false,
+          extraLives: 0,
+        });
+        loop.emit({ type: "collide" });
+        loop.emit({ type: "resolve" });
+      }
+      return stomps;
+    };
+
+    const bigBoss: Enemy = {
       ...baseEnemy,
       id: 42,
       kind: "bossBig",
@@ -789,26 +826,127 @@ describe("M2 systems", () => {
       maxHp: 10,
       bossTier: 100,
     };
-    loop.emit({ type: "platformsSnapshot", platforms: [] });
-    loop.emit({ type: "enemiesSnapshot", enemies: [boss] });
-    loop.emit({ type: "pickupsSnapshot", pickups: [] });
-    loop.emit({
-      type: "playerMoved",
-      x: 110,
-      y: 300 - playerBounds.height + 6,
-      prevY: 300 - playerBounds.height - 4,
-      vx: 0,
-      vy: 600,
-      width: playerBounds.width,
-      height: playerBounds.height,
-      hasClimbed: true,
-      alive: true,
-      fastFalling: true,
-      invulnerable: false,
-      extraLives: 0,
+    const midBoss: Enemy = {
+      ...bigBoss,
+      id: 43,
+      kind: "bossMid",
+      width: 44,
+      height: 38,
+      hp: 3,
+      maxHp: 3,
+    };
+
+    const minVx = Math.floor(
+      bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.minAngleRad),
+    );
+    const maxVx = Math.ceil(
+      bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.maxAngleRad),
+    );
+    const minUpVy = -Math.ceil(
+      bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.minAngleRad),
+    );
+    const maxUpVy = -Math.floor(
+      bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.maxAngleRad),
+    );
+
+    const first = sampleStomps(7, bigBoss, 20);
+    const replay = sampleStomps(7, bigBoss, 20);
+    expect(replay).toEqual(first);
+    expect(first[0]?.enemyKind).toBe("bossBig");
+    expect(first[0]?.fastFalling).toBe(true);
+    expect(first.some((s) => (s.bounceVx ?? 0) < 0)).toBe(true);
+    expect(first.some((s) => (s.bounceVx ?? 0) > 0)).toBe(true);
+    for (const stomp of [...first, ...sampleStomps(3, midBoss, 5)]) {
+      const absVx = Math.abs(stomp.bounceVx ?? 0);
+      const vy = stomp.bounceVy ?? 0;
+      expect(absVx).toBeGreaterThanOrEqual(minVx);
+      expect(absVx).toBeLessThanOrEqual(maxVx);
+      expect(vy).toBeGreaterThanOrEqual(minUpVy);
+      expect(vy).toBeLessThanOrEqual(maxUpVy);
+      const angle = Math.atan2(absVx, -vy);
+      expect(angle).toBeGreaterThanOrEqual(bossBounceConfig.minAngleRad - 0.01);
+      expect(angle).toBeLessThanOrEqual(bossBounceConfig.maxAngleRad + 0.01);
+    }
+
+    // Re-emitting restart with the same seed resets CollisionResolver's RNG stream.
+    const sameInstance = new EventLoop<Events>();
+    new CollisionResolver().connect(sameInstance);
+    const runBatch: Array<{ bounceVx?: number; bounceVy?: number }> = [];
+    sameInstance.on("enemyStomped", ({ bounceVx, bounceVy }) => {
+      runBatch.push({ bounceVx, bounceVy });
     });
-    loop.emit({ type: "collide" });
-    loop.emit({ type: "resolve" });
-    expect(stomps).toEqual([{ enemyKind: "bossBig", fastFalling: true }]);
+    const emitStomp = () => {
+      sameInstance.emit({ type: "platformsSnapshot", platforms: [] });
+      sameInstance.emit({ type: "enemiesSnapshot", enemies: [bigBoss] });
+      sameInstance.emit({ type: "pickupsSnapshot", pickups: [] });
+      sameInstance.emit({
+        type: "playerMoved",
+        x: 110,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 600,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      });
+      sameInstance.emit({ type: "collide" });
+      sameInstance.emit({ type: "resolve" });
+    };
+    sameInstance.emit({ type: "restart", seed: 11 });
+    emitStomp();
+    emitStomp();
+    const initialPair = [...runBatch];
+    runBatch.length = 0;
+    sameInstance.emit({ type: "restart", seed: 11 });
+    emitStomp();
+    emitStomp();
+    expect(runBatch).toEqual(initialPair);
+
+    // Direct boundary checks on pickBossBounceVelocity and patrol RNG silence.
+    let rngCalls = 0;
+    expect(
+      pickBossBounceVelocity("patrol", () => {
+        rngCalls++;
+        return 0;
+      }),
+    ).toEqual({});
+    expect(rngCalls).toBe(0);
+    expect(pickBossBounceVelocity("bossBig", () => 0)).toEqual({
+      bounceVx: -Math.round(
+        bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.minAngleRad),
+      ),
+      bounceVy: -Math.round(
+        bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.minAngleRad),
+      ),
+    });
+    expect(pickBossBounceVelocity("bossMid", () => 0.5)).toEqual({
+      bounceVx: Math.round(
+        bossBounceConfig.speedPxPerSec *
+          Math.sin(
+            0.5 * (bossBounceConfig.minAngleRad + bossBounceConfig.maxAngleRad),
+          ),
+      ),
+      bounceVy: -Math.round(
+        bossBounceConfig.speedPxPerSec *
+          Math.cos(
+            0.5 * (bossBounceConfig.minAngleRad + bossBounceConfig.maxAngleRad),
+          ),
+      ),
+    });
+
+    const patrolStomp = sampleStomps(7, baseEnemy, 1);
+    expect(patrolStomp).toEqual([
+      {
+        enemyKind: "patrol",
+        fastFalling: true,
+        bounceVx: undefined,
+        bounceVy: undefined,
+      },
+    ]);
   });
 });

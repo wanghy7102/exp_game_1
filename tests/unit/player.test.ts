@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  bossBounceConfig,
+  fixedStepSeconds,
   maxPlayerX,
   minPlayerX,
   playableMaxX,
@@ -44,7 +46,29 @@ function createHarness() {
       impactVy: 0,
     });
   };
-  return { step, landAt, getJumps: () => jumps };
+  const stompBoss = (enemyTop: number, bounceVx: number, bounceVy: number) => {
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: 42,
+      enemyTop,
+      enemyKind: "bossBig",
+      fastFalling: false,
+      bounceVx,
+      bounceVy,
+    });
+  };
+  const bouncePadAt = (platformTop: number) => {
+    loop.emit({ type: "playerBounced", platformId: 1, platformTop });
+  };
+  const restart = () => loop.emit({ type: "restart", seed: 1 });
+  return {
+    step,
+    landAt,
+    stompBoss,
+    bouncePadAt,
+    restart,
+    getJumps: () => jumps,
+  };
 }
 
 describe("Player kinematics", () => {
@@ -158,5 +182,71 @@ describe("Player kinematics", () => {
 
     const terminal = run(true, 120);
     expect(terminal.vy).toBe(1260);
+  });
+
+  it("holds boss-stomp diagonal knockback briefly, decays smoothly, and clears on wall, landing, or bounce", () => {
+    const airAccel = 2200 * 0.85 * fixedStepSeconds;
+    const airFriction = 2000 * 0.85 * fixedStepSeconds;
+    const h = createHarness();
+    h.stompBoss(400, 428, -476);
+    // Knockback holds horizontal velocity during all knockbackTicks even with opposing input.
+    let state = h.step({ left: true, jumpHeld: false });
+    expect(state.vx).toBe(428);
+    // Jump-cut stays locked while rising from a boss stomp.
+    expect(state.vy).toBeCloseTo(-476 + 1800 * fixedStepSeconds, 5);
+    for (let i = 1; i < bossBounceConfig.knockbackTicks; i++) {
+      state = h.step({ left: true });
+      expect(state.vx).toBe(428);
+    }
+    // Opposing air control decelerates smoothly instead of snapping to maxHorizontalSpeed.
+    const resumed = h.step({ left: true });
+    expect(resumed.vx).toBeCloseTo(428 - airAccel, 5);
+
+    // Holding WITH the knockback glides down by air friction rather than snapping to 260.
+    const withH = createHarness();
+    withH.stompBoss(400, 428, -476);
+    for (let i = 0; i < bossBounceConfig.knockbackTicks; i++) {
+      withH.step({ right: true });
+    }
+    const glided = withH.step({ right: true });
+    expect(glided.vx).toBeCloseTo(428 - airFriction, 5);
+
+    // Landing immediately clears remaining knockback so player decelerates on the floor.
+    const landH = createHarness();
+    landH.stompBoss(startBaselineY, 320, -550);
+    landH.landAt(startBaselineY);
+    const landed = landH.step();
+    expect(landed.vx).toBeCloseTo(320 - 2000 * fixedStepSeconds, 5);
+
+    // Bouncy pad clears active knockback immediately.
+    const padH = createHarness();
+    padH.stompBoss(400, 320, -550);
+    padH.bouncePadAt(400);
+    const padded = padH.step({ left: true });
+    expect(padded.vx).toBeCloseTo(320 - airAccel, 5);
+
+    // Hitting either solid wall BEFORE knockback expires clears knockback immediately.
+    const leftWallH = createHarness();
+    leftWallH.stompBoss(400, -1600, -550);
+    // 10 ticks at -1600 px/s moves 267 px > (226 - 6 = 220 px), hitting wall while knockback > 0.
+    for (let i = 0; i < 9; i++) leftWallH.step();
+    const clampedLeft = leftWallH.step();
+    expect(clampedLeft.x).toBe(minPlayerX);
+    expect(clampedLeft.vx).toBe(0);
+    expect(leftWallH.step({ right: true }).vx).toBeGreaterThan(0);
+
+    const rightWallH = createHarness();
+    rightWallH.stompBoss(400, 1600, -550);
+    for (let i = 0; i < 9; i++) rightWallH.step();
+    const clampedRight = rightWallH.step();
+    expect(clampedRight.x).toBe(maxPlayerX);
+    expect(clampedRight.vx).toBe(0);
+    expect(rightWallH.step({ left: true }).vx).toBeLessThan(0);
+
+    // Restart clears active knockback immediately.
+    const resetH = createHarness();
+    resetH.stompBoss(400, 428, -476);
+    resetH.restart();
+    expect(resetH.step().vx).toBe(0);
   });
 });

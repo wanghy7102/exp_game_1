@@ -1,4 +1,5 @@
 import {
+  bossBounceConfig,
   fixedStepSeconds,
   maxPlayerX,
   minPlayerX,
@@ -9,19 +10,15 @@ import {
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events, InputSnapshot } from "../events/types";
+import {
+  stepHorizontalVelocity,
+  stepVerticalVelocity,
+} from "../utils/playerKinematics";
 
-const gravityPxPerSec2 = 1800;
-const fastFallGravityMultiplier = 1.8;
-const maxFallSpeedPxPerSec = 900;
-const maxFastFallSpeedPxPerSec = 1260;
 const jumpVelocityPxPerSec = -680;
 const bouncyVelocityPxPerSec = -860;
 const stompBounceVelocityPxPerSec = -560;
 const jumpReleaseVelocityMultiplier = 0.5;
-const maxHorizontalSpeedPxPerSec = 260;
-const groundAccelPxPerSec2 = 2200;
-const groundFrictionPxPerSec2 = 2000;
-const airControlFactor = 0.85;
 const coyoteDurationTicks = 6;
 const jumpBufferDurationTicks = 6;
 
@@ -51,6 +48,7 @@ export class Player {
   private alive = true;
   private extraLives = 0;
   private invulnerableTicks = 0;
+  private knockbackTicks = 0;
   private input: InputSnapshot = emptyInput;
 
   /** Subscribe to simulation lifecycle, input, movement, resolution, and render. */
@@ -65,8 +63,14 @@ export class Player {
       loop.on("playerBounced", ({ platformTop }) =>
         this.bounce(loop, platformTop, bouncyVelocityPxPerSec, true),
       ),
-      loop.on("enemyStomped", ({ enemyTop }) =>
-        this.bounce(loop, enemyTop, stompBounceVelocityPxPerSec, true),
+      loop.on("enemyStomped", ({ enemyTop, bounceVx, bounceVy }) =>
+        this.bounce(
+          loop,
+          enemyTop,
+          bounceVy ?? stompBounceVelocityPxPerSec,
+          true,
+          bounceVx,
+        ),
       ),
       loop.on("extraLifeCollected", () => this.collectExtraLife(loop)),
       loop.on("playerRescued", ({ x, y }) => this.rescue(loop, x, y)),
@@ -90,6 +94,7 @@ export class Player {
     this.alive = true;
     this.extraLives = 0;
     this.invulnerableTicks = 0;
+    this.knockbackTicks = 0;
     this.input = emptyInput;
     loop.emit({ type: "livesUpdated", lives: 0 });
   }
@@ -113,6 +118,7 @@ export class Player {
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = false;
     this.invulnerableTicks = rescueInvulnerabilityTicks;
+    this.knockbackTicks = 0;
     loop.emit({ type: "livesUpdated", lives: this.extraLives });
     this.emitSettled(loop);
   }
@@ -144,9 +150,14 @@ export class Player {
     this.tryJump(loop);
     if (!this.grounded && this.coyoteTicks > 0) this.coyoteTicks--;
     if (this.jumpBufferTicks > 0) this.jumpBufferTicks--;
-    this.updateHorizontalVelocity();
+    // Hold directional boss-stomp knockback before resuming air control/friction.
+    if (this.knockbackTicks > 0) {
+      this.knockbackTicks--;
+    } else {
+      this.vx = stepHorizontalVelocity(this.vx, this.input, this.grounded);
+    }
     const fastFalling = !this.grounded && this.input.fastFall;
-    this.updateVerticalVelocity(fastFalling);
+    this.vy = stepVerticalVelocity(this.vy, fastFalling);
     this.integratePosition();
     this.grounded = false;
     loop.emit({
@@ -179,38 +190,6 @@ export class Player {
     loop.emit({ type: "playerJumped", x: this.x, y: this.y });
   }
 
-  /** Integrate horizontal speed with opposing-input cancellation and air control. */
-  private updateHorizontalVelocity() {
-    const direction = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
-    const control = this.grounded ? 1 : airControlFactor;
-    if (direction !== 0) {
-      const accel = groundAccelPxPerSec2 * control * fixedStepSeconds;
-      this.vx += direction * accel;
-      this.vx = Math.max(
-        -maxHorizontalSpeedPxPerSec,
-        Math.min(maxHorizontalSpeedPxPerSec, this.vx),
-      );
-      return;
-    }
-    const friction = groundFrictionPxPerSec2 * control * fixedStepSeconds;
-    if (Math.abs(this.vx) <= friction) {
-      this.vx = 0;
-    } else {
-      this.vx -= Math.sign(this.vx) * friction;
-    }
-  }
-
-  /** Apply gravity (accelerated during airborne fast-fall) and clamp fall speed. */
-  private updateVerticalVelocity(fastFalling: boolean) {
-    const gravity = fastFalling
-      ? gravityPxPerSec2 * fastFallGravityMultiplier
-      : gravityPxPerSec2;
-    const terminalSpeed = fastFalling
-      ? maxFastFallSpeedPxPerSec
-      : maxFallSpeedPxPerSec;
-    this.vy = Math.min(this.vy + gravity * fixedStepSeconds, terminalSpeed);
-  }
-
   /** Move player coordinates and clamp cleanly against the solid tower walls. */
   private integratePosition() {
     this.prevY = this.y;
@@ -218,9 +197,11 @@ export class Player {
     if (nextX <= minPlayerX) {
       this.x = minPlayerX;
       this.vx = 0;
+      this.knockbackTicks = 0;
     } else if (nextX >= maxPlayerX) {
       this.x = maxPlayerX;
       this.vx = 0;
+      this.knockbackTicks = 0;
     } else {
       this.x = nextX;
     }
@@ -234,18 +215,26 @@ export class Player {
     this.grounded = true;
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpCutApplied = false;
+    this.knockbackTicks = 0;
     this.emitSettled(loop);
   }
 
-  /** Launch player upward from a Bouncy pad or enemy stomp. */
+  /** Launch player upward from a Bouncy pad or enemy stomp (with optional boss knockback). */
   private bounce(
     loop: EventLoop<Events>,
     surfaceTop: number,
     velocity: number,
     lockJumpCut: boolean,
+    bounceVx?: number,
   ) {
     this.y = surfaceTop - playerBounds.height;
     this.vy = velocity;
+    if (bounceVx !== undefined) {
+      this.vx = bounceVx;
+      this.knockbackTicks = bossBounceConfig.knockbackTicks;
+    } else {
+      this.knockbackTicks = 0;
+    }
     this.grounded = false;
     this.coyoteTicks = 0;
     this.jumpBufferTicks = 0;
@@ -272,6 +261,7 @@ export class Player {
     this.alive = false;
     this.vx = 0;
     this.vy = 0;
+    this.knockbackTicks = 0;
   }
 
   /** Publish the presentation snapshot for the current frame. */

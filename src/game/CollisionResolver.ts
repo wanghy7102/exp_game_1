@@ -7,11 +7,13 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../events/types";
+import { bossBounceSeedSalt, pickBossBounceVelocity } from "./BossBounce";
 import {
   classifyFatalReason,
   findRescuePosition,
   overlaps,
 } from "./RescuePosition";
+import { createRng } from "./Rng";
 
 type PlayerSnapshot = Events["playerMoved"];
 
@@ -51,11 +53,12 @@ export class CollisionResolver {
   private cameraTop = 0;
   private cameraBottom: number = viewport.height;
   private pending: CollisionOutcome = emptyOutcome;
+  private rng = createRng(1 ^ bossBounceSeedSalt);
 
   /** Subscribe to world snapshots, collide, and resolve phases. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", () => this.reset()),
+      loop.on("restart", ({ seed }) => this.reset(seed)),
       loop.on("playerMoved", (snapshot) => {
         this.player = snapshot;
       }),
@@ -77,8 +80,8 @@ export class CollisionResolver {
     ]);
   }
 
-  /** Clear cached contact state on run restart. */
-  private reset() {
+  /** Clear cached contact state and re-seed boss bounce randomness on restart. */
+  private reset(seed: number) {
     this.player = undefined;
     this.platforms = [];
     this.enemies = [];
@@ -86,6 +89,7 @@ export class CollisionResolver {
     this.cameraTop = 0;
     this.cameraBottom = viewport.height;
     this.pending = emptyOutcome;
+    this.rng = createRng(seed ^ bossBounceSeedSalt);
   }
 
   /** Gather pickup, hazard, enemy, landing, and fall-off candidates from latest snapshots. */
@@ -260,6 +264,7 @@ export class CollisionResolver {
         enemyTop: stompedEnemy.y,
         enemyKind: stompedEnemy.kind,
         fastFalling: this.pending.fastFalling,
+        ...pickBossBounceVelocity(stompedEnemy.kind, this.rng),
       });
       return;
     }
