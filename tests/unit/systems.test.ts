@@ -949,4 +949,175 @@ describe("M2 systems", () => {
       },
     ]);
   });
+
+  it("prevents enemies on the same deck from passing through each other across collisions and boss splits", () => {
+    const assertNonOverlapping = (enemies: readonly Enemy[]) => {
+      const byDeck = new Map<number, Enemy[]>();
+      for (const e of enemies) {
+        expect(e.x).toBeGreaterThanOrEqual(e.minX);
+        expect(e.x + e.width).toBeLessThanOrEqual(e.maxX);
+        const y = e.y + e.height;
+        const list = byDeck.get(y) ?? [];
+        list.push(e);
+        byDeck.set(y, list);
+      }
+      for (const list of byDeck.values()) {
+        const sorted = [...list].sort((a, b) => a.x - b.x || a.id - b.id);
+        for (let i = 0; i < sorted.length - 1; i++) {
+          const left = sorted[i];
+          const right = sorted[i + 1];
+          if (!left || !right) continue;
+          expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+        }
+      }
+    };
+
+    const runManager = (initial: readonly Enemy[]) => {
+      const loop = new EventLoop<Events>();
+      new EnemyManager().connect(loop);
+      let snapshot: readonly Enemy[] = [];
+      loop.on("enemiesSnapshot", ({ enemies }) => {
+        snapshot = enemies;
+      });
+      loop.emit({ type: "enemiesReset", enemies: initial });
+      return {
+        loop,
+        snap: () => {
+          loop.emit({ type: "spawn" });
+          return snapshot;
+        },
+        step: () => loop.emit({ type: "move" }),
+      };
+    };
+
+    // 1. Head-on collision reverses both enemies without overlap.
+    const headOn = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 80 },
+      { ...baseEnemy, id: 2, x: 140, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    let sawBounce = false;
+    for (let i = 0; i < 120; i++) {
+      headOn.step();
+      const s = headOn.snap();
+      assertNonOverlapping(s);
+      if ((s[0]?.vx ?? 0) < 0 && (s[1]?.vx ?? 0) > 0) sawBounce = true;
+    }
+    expect(sawBounce).toBe(true);
+
+    // 2. Rear overtake bounces faster enemy off slower enemy ahead.
+    const overtake = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 120 },
+      { ...baseEnemy, id: 2, x: 132, minX: 6, maxX: 474, vx: 40 },
+    ]);
+    let bouncedBack = false;
+    for (let i = 0; i < 30; i++) {
+      overtake.step();
+      const s = overtake.snap();
+      assertNonOverlapping(s);
+      if ((s[0]?.vx ?? 0) < 0) bouncedBack = true;
+    }
+    expect(bouncedBack).toBe(true);
+
+    // 3. Wall-adjacent bossBig split into 3 bossMid -> 9 patrol stays separated for 300 ticks.
+    const boss = runManager([
+      {
+        id: 50,
+        x: 6,
+        y: 444,
+        width: 68,
+        height: 56,
+        vx: 62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 1,
+        maxHp: 10,
+        bossTier: 5,
+      },
+    ]);
+    boss.loop.emit({ type: "enemyStomped", enemyId: 50, enemyTop: 444 });
+    const mids = boss.snap();
+    expect(mids).toHaveLength(3);
+    assertNonOverlapping(mids);
+    for (const mid of mids) {
+      boss.loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    const minions = boss.snap();
+    expect(minions).toHaveLength(9);
+    assertNonOverlapping(minions);
+    for (let i = 0; i < 300; i++) {
+      boss.step();
+      assertNonOverlapping(boss.snap());
+    }
+
+    // 4. Enemies on different decks pass horizontally without interfering.
+    const stacked = runManager([
+      { ...baseEnemy, id: 1, x: 100, y: 276, minX: 6, maxX: 474, vx: 80 },
+      { ...baseEnemy, id: 2, x: 140, y: 340, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    for (let i = 0; i < 40; i++) stacked.step();
+    const stackedSnap = stacked.snap();
+    expect(stackedSnap[0]?.vx).toBe(80);
+    expect(stackedSnap[1]?.vx).toBe(-80);
+    expect(stackedSnap[0]?.x).toBeGreaterThan(stackedSnap[1]?.x ?? 999);
+
+    // 5. Stationary enemy never receives -0 velocity when struck.
+    const still = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 0 },
+      { ...baseEnemy, id: 2, x: 120, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    still.step();
+    const stillSnap = still.snap();
+    assertNonOverlapping(stillSnap);
+    expect(Object.is(stillSnap[0]?.vx, 0)).toBe(true);
+    expect(stillSnap[1]?.vx).toBe(80);
+
+    // 6. Right-wall bossBig split into 3 bossMid -> 9 patrol stays separated and preserves input order.
+    const rightBoss = runManager([
+      {
+        id: 60,
+        x: 406,
+        y: 444,
+        width: 68,
+        height: 56,
+        vx: -62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 1,
+        maxHp: 10,
+        bossTier: 5,
+      },
+    ]);
+    rightBoss.loop.emit({ type: "enemyStomped", enemyId: 60, enemyTop: 444 });
+    const rightMids = rightBoss.snap();
+    expect(rightMids).toHaveLength(3);
+    assertNonOverlapping(rightMids);
+    for (const mid of rightMids) {
+      rightBoss.loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    const rightMinions = rightBoss.snap();
+    expect(rightMinions).toHaveLength(9);
+    assertNonOverlapping(rightMinions);
+    for (let i = 0; i < 120; i++) {
+      rightBoss.step();
+      assertNonOverlapping(rightBoss.snap());
+    }
+    const orderCheck = runManager([
+      { ...baseEnemy, id: 9, x: 200, minX: 6, maxX: 474, vx: -80 },
+      { ...baseEnemy, id: 2, x: 100, minX: 6, maxX: 474, vx: 80 },
+    ]);
+    orderCheck.step();
+    expect(orderCheck.snap().map((e) => e.id)).toEqual([9, 2]);
+  });
 });

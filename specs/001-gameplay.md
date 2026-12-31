@@ -57,7 +57,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 ## Patrol enemies
 
-- **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls.
+- **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls. Enemies sharing the same deck (`y + height`) cannot pass through each other—colliding enemies separate horizontally within host bounds and bounce apart (including freshly split boss children).
 - **Stomp (defeat enemy + bounce):** If the player overlaps a regular patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
 - **Side / bottom contact (fatal):** Any other overlap triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
 

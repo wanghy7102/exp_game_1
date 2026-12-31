@@ -8,6 +8,7 @@ import {
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Enemy, EnemyKind, Events } from "../events/types";
+import { resolveEnemyCollisions } from "../utils/enemyCollisions";
 
 const initialSplitId = 1_000_000;
 
@@ -173,6 +174,9 @@ export class EnemyManager {
     const children = buildSplitChildren(target, () => this.nextSplitId++);
     this.enemies = this.enemies.filter((enemy) => enemy.id !== enemyId);
     this.enemies.push(...children);
+    if (children.length > 0) {
+      this.enemies = resolveEnemyCollisions(this.enemies);
+    }
     const tier = target.bossTier;
     if (tier === undefined) return;
     const stillAlive = this.enemies.some((enemy) => enemy.bossTier === tier);
@@ -202,5 +206,6 @@ export class EnemyManager {
       }
       return { ...enemy, x: nextX, vx: nextVx };
     });
+    this.enemies = resolveEnemyCollisions(this.enemies);
   }
 }
