@@ -6,7 +6,6 @@ export interface GameDom {
   readonly panels: ReadonlyMap<Screen, HTMLElement>;
   readonly hudScore: HTMLElement;
   readonly hudBest: HTMLElement;
-  readonly hudLives: HTMLElement;
   readonly hudLivesValue: HTMLElement;
   readonly titleBest: HTMLElement;
   readonly finalScore: HTMLElement;
@@ -61,7 +60,6 @@ export function queryGameDom(): GameDom {
     ]),
     hudScore: byId("hud-score"),
     hudBest: byId("hud-best"),
-    hudLives: byId("hud-lives"),
     hudLivesValue: byId("hud-lives-value"),
     titleBest: byId("title-best"),
     finalScore: byId("final-score"),
@@ -110,10 +108,9 @@ export function syncMotionButtons(dom: GameDom, reduced: boolean) {
   }
 }
 
-/** Update the Extra-Life Totem HUD counter and active gold highlight. */
+/** Update the Extra-Life HUD counter text. */
 export function syncLivesUi(dom: GameDom, lives: number) {
   dom.hudLivesValue.textContent = String(lives);
-  dom.hudLives.classList.toggle("has-lives", lives > 0);
 }
 
 /** Update visible best-score badges on Title and Playing HUD. */
