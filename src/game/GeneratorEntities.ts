@@ -7,11 +7,76 @@ import {
   playableMinX,
   viewport,
 } from "../config";
-import type { Enemy, ExtraLifePickup, Platform } from "../events/types";
-import type { Interval } from "./GeneratorIntervals";
+import type { EventLoop } from "../events/EventLoop";
+import type { Enemy, Events, ExtraLifePickup, Platform } from "../events/types";
+import type { GeneratedBatch } from "./FixtureLayouts";
+import {
+  findHazardSlots,
+  minEnemyTierSpacing,
+  overlapsRecentBouncy,
+  type HazardPlacementContext,
+  type Interval,
+  type TierSpan,
+} from "./GeneratorIntervals";
+
+/** Emit newly generated platforms/enemies/pickups and optional drop animation. */
+export function emitGeneratedBatch(
+  loop: EventLoop<Events>,
+  batch: GeneratedBatch,
+  animateDrop: boolean,
+) {
+  if (batch.platforms.length > 0) {
+    loop.emit({ type: "platformsAdded", platforms: batch.platforms });
+    if (animateDrop) {
+      loop.emit({
+        type: "platformsDropped",
+        platformIds: batch.platforms.map((p) => p.id),
+      });
+    }
+  }
+  if (batch.enemies.length > 0) {
+    loop.emit({ type: "enemiesAdded", enemies: batch.enemies });
+  }
+  if (batch.pickups.length > 0) {
+    loop.emit({ type: "pickupsAdded", pickups: batch.pickups });
+  }
+}
+
+/** Pick a validated safe slot and construct a Dangerous spike platform, if any fits. */
+export function createOptionalHazard(
+  id: number,
+  ctx: HazardPlacementContext,
+  rng: () => number,
+): Platform | undefined {
+  const slots = findHazardSlots(ctx);
+  if (slots.length === 0) return undefined;
+  const slot = slots[Math.floor(rng() * slots.length)];
+  return slot ? createHazardInSlot(id, ctx.safe.y, slot, rng) : undefined;
+}
 
 const longNormalChance = 0.32;
 const coinFlipThreshold = 0.5;
+const enemyUnlockTier = 5;
+const enemyChance = 0.18;
+
+/** Optionally spawn a patrol enemy clear of bouncy pads and adjacent enemy tiers. */
+export function createOptionalEnemy(
+  id: number,
+  tierIndex: number,
+  safe: Platform,
+  lastEnemyTier: number,
+  recentBouncy: readonly TierSpan[],
+  rng: () => number,
+): Enemy | undefined {
+  const blocked =
+    tierIndex < enemyUnlockTier ||
+    safe.kind !== "normal" ||
+    tierIndex - lastEnemyTier < minEnemyTierSpacing ||
+    overlapsRecentBouncy(recentBouncy, safe.x, safe.width, tierIndex) ||
+    rng() >= enemyChance;
+  if (blocked) return undefined;
+  return createEnemyOnHost(id, safe, rng() < coinFlipThreshold ? -1 : 1, rng);
+}
 
 /** Choose width for a safe platform (varying Normal ledges between standard and long). */
 export function pickSafePlatformWidth(

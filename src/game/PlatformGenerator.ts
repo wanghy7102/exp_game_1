@@ -20,20 +20,19 @@ import {
 } from "./FixtureLayouts";
 import {
   createBigBoss,
-  createEnemyOnHost,
   createExtraLifePickup,
   createFullWidthFloor,
-  createHazardInSlot,
+  createOptionalEnemy,
+  createOptionalHazard,
   createReachableSafePlatform,
+  emitGeneratedBatch,
 } from "./GeneratorEntities";
 import {
   bossApproachClearanceTiers,
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
   enemyClearanceTiers,
-  findHazardSlots,
   minEnemyTierSpacing,
-  overlapsRecentBouncy,
   pruneSpans,
   rollSafePlatformKind,
   type TierSpan,
@@ -50,11 +49,8 @@ export {
 // (~208 px running); capping center-to-center delta at 140 px keeps every tier reachable.
 const minHorizontalStepPx = 48;
 export const maxHorizontalDeltaPx = 140;
-const coinFlipThreshold = 0.5;
 const dangerousUnlockTier = 3;
-const enemyUnlockTier = 5;
 const dangerousChance = 0.28;
-const enemyChance = 0.18;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera with jump-corridor,
@@ -160,36 +156,13 @@ export class PlatformGenerator {
           this.createSafePlatform(step, y, "normal"),
         )
       : this.createUpcomingTiers();
-    this.emitBatch(loop, batch, true);
-  }
-
-  /** Emit newly generated platforms/enemies/pickups and optional drop animation. */
-  private emitBatch(
-    loop: EventLoop<Events>,
-    batch: GeneratedBatch,
-    animateDrop: boolean,
-  ) {
-    if (batch.platforms.length > 0) {
-      loop.emit({ type: "platformsAdded", platforms: batch.platforms });
-      if (animateDrop) {
-        loop.emit({
-          type: "platformsDropped",
-          platformIds: batch.platforms.map((p) => p.id),
-        });
-      }
-    }
-    if (batch.enemies.length > 0) {
-      loop.emit({ type: "enemiesAdded", enemies: batch.enemies });
-    }
-    if (batch.pickups.length > 0) {
-      loop.emit({ type: "pickupsAdded", pickups: batch.pickups });
-    }
+    emitGeneratedBatch(loop, batch, true);
   }
 
   /** Generate and emit any tiers needed above the current camera top. */
   private spawnAhead(loop: EventLoop<Events>) {
     if (this.fixtureActive || this.activeBossTier !== null) return;
-    this.emitBatch(loop, this.createUpcomingTiers(), false);
+    emitGeneratedBatch(loop, this.createUpcomingTiers(), false);
   }
 
   /** Generate one climbing tier with fairness spacing for hazards, bouncy pads, and enemies. */
@@ -208,8 +181,16 @@ export class PlatformGenerator {
       );
       this.activeBossTier = tierIndex;
     } else {
-      const enemy = this.maybeCreateEnemy(tierIndex, safe);
+      const enemy = createOptionalEnemy(
+        this.nextEnemyId,
+        tierIndex,
+        safe,
+        this.lastEnemyTier,
+        this.recentBouncy,
+        this.rng,
+      );
       if (enemy) {
+        this.nextEnemyId++;
         enemies.push(enemy);
         this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
         this.lastEnemyTier = tierIndex;
@@ -299,34 +280,17 @@ export class PlatformGenerator {
       tierIndex < dangerousUnlockTier ||
       this.rng() >= dangerousChance;
     if (skip) return undefined;
-    const slots = findHazardSlots({
-      safe,
-      prevSafe: this.prevSafe,
-      prevPrevSafe: this.prevPrevSafe,
-      pads: this.recentBouncy,
-      enemies: this.recentEnemies,
-      tierIndex,
-    });
-    if (slots.length === 0) return undefined;
-    const slot = slots[Math.floor(this.rng() * slots.length)];
-    return slot
-      ? createHazardInSlot(this.nextPlatformId++, safe.y, slot, this.rng)
-      : undefined;
-  }
-
-  /** Optionally spawn a patrol enemy clear of bouncy pads and adjacent enemies. */
-  private maybeCreateEnemy(
-    tierIndex: number,
-    safe: Platform,
-  ): Enemy | undefined {
-    const blocked =
-      tierIndex < enemyUnlockTier ||
-      safe.kind !== "normal" ||
-      tierIndex - this.lastEnemyTier < minEnemyTierSpacing ||
-      overlapsRecentBouncy(this.recentBouncy, safe.x, safe.width, tierIndex) ||
-      this.rng() >= enemyChance;
-    if (blocked) return undefined;
-    const direction = this.rng() < coinFlipThreshold ? -1 : 1;
-    return createEnemyOnHost(this.nextEnemyId++, safe, direction, this.rng);
+    return createOptionalHazard(
+      this.nextPlatformId++,
+      {
+        safe,
+        prevSafe: this.prevSafe,
+        prevPrevSafe: this.prevPrevSafe,
+        pads: this.recentBouncy,
+        enemies: this.recentEnemies,
+        tierIndex,
+      },
+      this.rng,
+    );
   }
 }

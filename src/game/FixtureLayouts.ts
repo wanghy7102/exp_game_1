@@ -11,7 +11,7 @@ import type {
   FixtureMode,
   Platform,
 } from "../events/types";
-import { createBigBoss } from "./GeneratorIntervals";
+import { createBigBoss } from "./GeneratorEntities";
 
 const dangerousFixtureOffsetY = 56;
 // Placed at y = 436 (bottom 450) so a jump passes through the pickup (466..488)
