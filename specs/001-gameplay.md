@@ -58,7 +58,6 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 - **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls.
 - **Stomp (defeat enemy + bounce):** If the player overlaps a regular patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
-- **Rare helmeted enemy (`EnemyKind: "helmet"`):** Spawns starting at tier `10` with **Proposed default** `25%` share of enemy spawns. Visually wears a metallic steel helmet with a red top crest. A regular (non-fast-fall) stomp is **fatal**; the player must hold fast-fall (`S`/`ArrowDown`) while descending onto its top stomp zone to break through and defeat it (side/bottom hits remain fatal, and spikes still override any stomp).
 - **Side / bottom contact (fatal):** Any other overlap triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
 
 ## Peak-following upward camera

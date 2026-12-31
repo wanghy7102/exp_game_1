@@ -70,12 +70,10 @@ export class GameRenderer {
   private onEnemyStomped(enemyTop: number, enemyKind?: EnemyKind) {
     const heavy = enemyKind !== undefined && enemyKind !== "patrol";
     this.effects.shake(heavy ? 5 : 4, heavy ? 9 : 7);
-    const color =
-      enemyKind === "helmet" ? palette.helmetHighlight : palette.enemyCrown;
     this.effects.burst(
       this.lastPlayerCenterX,
       enemyTop,
-      color,
+      palette.enemyCrown,
       heavy ? 10 : 7,
       heavy ? 130 : 110,
     );

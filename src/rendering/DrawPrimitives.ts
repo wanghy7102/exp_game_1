@@ -7,7 +7,8 @@ import { palette } from "./palette";
 export { palette };
 
 export const spikeHeightPx = 9;
-const helmetTopOffsetPx = 5;
+const bossTopMarginPx = 20;
+const patrolTopMarginPx = 4;
 const invulnerabilityBlinkTicks = 4;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
@@ -106,20 +107,7 @@ export function drawDangerousPlatform(
   }
 }
 
-/** Draw a stepped metallic steel helmet and red crest atop a helmeted enemy. */
-function drawEnemyHelmet(
-  g: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  width: number,
-) {
-  g.fillStyle(palette.helmetRim).fillRect(x - 1, y + 3, width + 2, 4);
-  g.fillStyle(palette.helmetShell).fillRect(x + 1, y - 2, width - 2, 6);
-  g.fillStyle(palette.helmetHighlight).fillRect(x + 4, y - 1, 6, 3);
-  g.fillStyle(palette.helmetCrest).fillRect(x + width / 2 - 2, y - 5, 4, 4);
-}
-
-/** Draw one patrolling enemy with gold crown or metallic helmet and stride animation. */
+/** Draw one patrolling enemy with gold crown and stride animation. */
 function drawSingleEnemy(
   g: Phaser.GameObjects.Graphics,
   enemy: Enemy,
@@ -138,8 +126,7 @@ function drawSingleEnemy(
     enemy.width,
     enemy.height - 6,
   );
-  if (enemy.kind === "helmet") drawEnemyHelmet(g, x, y, enemy.width);
-  else g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
+  g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
   const stride = Math.round(enemy.x / 6) % 2 === 0 ? 1 : 0;
   g.fillStyle(palette.enemyShadow)
     .fillRect(x + 3, y + enemy.height - 4 + stride, 6, 4 - stride)
@@ -155,7 +142,7 @@ function drawSingleEnemy(
     .fillRect(x + 18 + shift, y + 8, 4, 4);
 }
 
-/** Draw all visible patrolling, helmeted, and boss enemies. */
+/** Draw all visible patrolling and boss enemies. */
 export function drawEnemies(
   g: Phaser.GameObjects.Graphics,
   enemies: readonly Enemy[],
@@ -168,8 +155,8 @@ export function drawEnemies(
     const y = Math.round(enemy.y - cameraTop) + sy;
     const topMargin =
       enemy.kind === "bossBig" || enemy.kind === "bossMid"
-        ? 20
-        : helmetTopOffsetPx;
+        ? bossTopMarginPx
+        : patrolTopMarginPx;
     if (y + enemy.height < -topMargin || y - topMargin > viewport.height)
       continue;
     if (enemy.kind === "bossBig" || enemy.kind === "bossMid") {

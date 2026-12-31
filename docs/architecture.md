@@ -6,7 +6,7 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 
 - [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms.
 - [PlatformField](../src/entities/PlatformField.ts) owns active platforms, culls expired entries below the viewport, and emits `platformsSnapshot`.
-- [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol, helmeted, and splitting boss enemies (`bossBig` → 3 `bossMid` → 9 `patrol`), reverses them at host bounds, emits `bossDefeated`, and emits `enemiesSnapshot`.
+- [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol and splitting boss enemies (`bossBig` → 3 `bossMid` → 9 `patrol`), reverses them at host bounds, emits `bossDefeated`, and emits `enemiesSnapshot`.
 - [PickupManager](../src/entities/PickupManager.ts) owns active Extra-Life Totem pickups, removes collected pickups, culls entries below the viewport, and emits `pickupsSnapshot`.
 - [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera (no auto-scroll; rises only as the player climbs above the upper follow threshold).
 - [CollisionResolver](../src/game/CollisionResolver.ts) evaluates pickups, hazards, enemies, landings, rescues (via [RescuePosition](../src/game/RescuePosition.ts)), and fall-off centrally (priority: collect pickups > rescue/death > stomp > bouncy/normal).

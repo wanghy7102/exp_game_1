@@ -78,12 +78,6 @@ const baseEnemy: Enemy = {
   kind: "patrol",
 };
 
-const helmetEnemy: Enemy = {
-  ...baseEnemy,
-  id: 2,
-  kind: "helmet",
-};
-
 describe("M2 systems", () => {
   it("resolves stomp from above, fatal side hit, and spike priority over stomp", () => {
     const stompH = createCollisionHarness();
@@ -160,105 +154,6 @@ describe("M2 systems", () => {
       [baseEnemy],
     );
     expect(tieH.outcomes).toEqual(["died:spike"]);
-  });
-
-  it("requires fast-fall stomp to defeat rare helmeted enemies and preserves spike priority", () => {
-    const normalStomp = createCollisionHarness();
-    normalStomp.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 240,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: false,
-        invulnerable: false,
-        extraLives: 0,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(normalStomp.outcomes).toEqual(["died:enemy"]);
-
-    const fastStomp = createCollisionHarness();
-    fastStomp.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 600,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-        invulnerable: false,
-        extraLives: 0,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(fastStomp.outcomes).toEqual(["stomp:2"]);
-
-    const fastSide = createCollisionHarness();
-    fastSide.resolve(
-      {
-        type: "playerMoved",
-        x: 100 - playerBounds.width + 8,
-        y: 300,
-        prevY: 300,
-        vx: 100,
-        vy: 400,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-        invulnerable: false,
-        extraLives: 0,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(fastSide.outcomes).toEqual(["died:enemy"]);
-
-    const spikeTie = createCollisionHarness();
-    spikeTie.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 600,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-        invulnerable: false,
-        extraLives: 0,
-      },
-      [
-        {
-          id: 5,
-          x: 90,
-          y: 280,
-          width: 84,
-          height: platformDefaults.height,
-          kind: "dangerous",
-        },
-      ],
-      [helmetEnemy],
-    );
-    expect(spikeTie.outcomes).toEqual(["died:spike"]);
   });
 
   it("reverses patrol enemies at host platform edges and removes stomped enemies", () => {
@@ -875,5 +770,45 @@ describe("M2 systems", () => {
     });
     expect(pos.x).toBeGreaterThan(150);
     expect(pos.x).toBeLessThan(300);
+  });
+
+  it("forwards fastFalling and enemyKind on boss enemyStomped events", () => {
+    const loop = new EventLoop<Events>();
+    new CollisionResolver().connect(loop);
+    const stomps: Array<{ enemyKind?: string; fastFalling?: boolean }> = [];
+    loop.on("enemyStomped", ({ enemyKind, fastFalling }) => {
+      stomps.push({ enemyKind, fastFalling });
+    });
+    const boss: Enemy = {
+      ...baseEnemy,
+      id: 42,
+      kind: "bossBig",
+      width: 68,
+      height: 56,
+      hp: 10,
+      maxHp: 10,
+      bossTier: 100,
+    };
+    loop.emit({ type: "platformsSnapshot", platforms: [] });
+    loop.emit({ type: "enemiesSnapshot", enemies: [boss] });
+    loop.emit({ type: "pickupsSnapshot", pickups: [] });
+    loop.emit({
+      type: "playerMoved",
+      x: 110,
+      y: 300 - playerBounds.height + 6,
+      prevY: 300 - playerBounds.height - 4,
+      vx: 0,
+      vy: 600,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: true,
+      invulnerable: false,
+      extraLives: 0,
+    });
+    loop.emit({ type: "collide" });
+    loop.emit({ type: "resolve" });
+    expect(stomps).toEqual([{ enemyKind: "bossBig", fastFalling: true }]);
   });
 });

@@ -3,7 +3,7 @@ export type ClimberAction =
 
 export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
-export type EnemyKind = "patrol" | "helmet" | "bossBig" | "bossMid";
+export type EnemyKind = "patrol" | "bossBig" | "bossMid";
 
 export type FixtureMode =
   "bouncy" | "dangerous" | "stomp" | "extraLife" | "boss";

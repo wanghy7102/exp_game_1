@@ -9,12 +9,7 @@ import {
   playerBounds,
   viewport,
 } from "../config";
-import type {
-  Enemy,
-  EnemyKind,
-  ExtraLifePickup,
-  Platform,
-} from "../events/types";
+import type { Enemy, ExtraLifePickup, Platform } from "../events/types";
 
 const longNormalChance = 0.32;
 const bouncyUnlockTier = 2;
@@ -216,11 +211,10 @@ export function createHazardInSlot(
   };
 }
 
-/** Build a patrol or helmeted enemy bound strictly to its host platform. */
+/** Build a patrol enemy bound strictly to its host platform. */
 export function createEnemyOnHost(
   id: number,
   host: Platform,
-  kind: EnemyKind,
   direction: -1 | 1,
   rng: () => number,
 ): Enemy {
@@ -234,7 +228,7 @@ export function createEnemyOnHost(
     vx: direction * enemyBounds.speedPxPerSec,
     minX: host.x,
     maxX: host.x + host.width,
-    kind,
+    kind: "patrol",
   };
 }
 

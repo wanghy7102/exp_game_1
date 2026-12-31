@@ -199,10 +199,7 @@ export class CollisionResolver {
       }
       const isTopStomp =
         player.vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx;
-      // Helmeted enemies deflect regular stomps and require an active fast-fall slam.
-      const canDefeat =
-        isTopStomp && (enemy.kind !== "helmet" || player.fastFalling);
-      if (canDefeat) {
+      if (isTopStomp) {
         if (!stompedEnemy || enemy.y < stompedEnemy.y) stompedEnemy = enemy;
       } else {
         enemyHit = true;

@@ -8,7 +8,6 @@ import {
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type {
   Enemy,
-  EnemyKind,
   Events,
   ExtraLifePickup,
   FixtureMode,
@@ -46,8 +45,6 @@ const dangerousUnlockTier = 3;
 const enemyUnlockTier = 5;
 const dangerousChance = 0.28;
 const enemyChance = 0.18;
-const helmetEnemyUnlockTier = 10;
-const helmetEnemyChance = 0.25;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
@@ -280,16 +277,6 @@ export class PlatformGenerator {
       this.rng() >= enemyChance;
     if (blocked) return undefined;
     const direction = this.rng() < coinFlipThreshold ? -1 : 1;
-    const kind: EnemyKind =
-      tierIndex >= helmetEnemyUnlockTier && this.rng() < helmetEnemyChance
-        ? "helmet"
-        : "patrol";
-    return createEnemyOnHost(
-      this.nextEnemyId++,
-      safe,
-      kind,
-      direction,
-      this.rng,
-    );
+    return createEnemyOnHost(this.nextEnemyId++, safe, direction, this.rng);
   }
 }
