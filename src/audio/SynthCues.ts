@@ -1,3 +1,6 @@
+import type { PlayableAudio } from "./AudioManager";
+import { createWebAudioBank, getAudioContextCtor } from "./WebAudioBank";
+
 export type CueName =
   | "jump"
   | "bounce"
@@ -9,6 +12,11 @@ export type CueName =
   | "bossClear"
   | "die"
   | "ui";
+
+export interface SynthAudioBank {
+  readonly music: PlayableAudio;
+  readonly cues: Record<CueName, PlayableAudio>;
+}
 
 export type Waveform = "sine" | "square" | "triangle";
 
@@ -88,8 +96,8 @@ export function synthesizeTone(spec: ToneSpec): Float32Array {
   return out;
 }
 
-/** Synthesize a subtle 1.6 s looping arpeggio bed for background music. */
-export function synthesizeAmbientLoop(): string {
+/** Synthesize normalized PCM samples for the 1.6 s looping arpeggio bed. */
+export function synthesizeAmbientLoopSamples(): Float32Array {
   const notes = [220, 261.63, 329.63, 293.66];
   const noteSec = 0.4;
   const noteSamples = Math.round(noteSec * sampleRateHz);
@@ -105,7 +113,12 @@ export function synthesizeAmbientLoop(): string {
     });
     out.set(tone, n * noteSamples);
   }
-  return encodeWavDataUrl(out);
+  return out;
+}
+
+/** Synthesize a subtle 1.6 s looping arpeggio bed encoded as a WAV data URL. */
+export function synthesizeAmbientLoop(): string {
+  return encodeWavDataUrl(synthesizeAmbientLoopSamples());
 }
 
 const cueSpecs: Record<CueName, ToneSpec> = {
@@ -181,39 +194,87 @@ const cueSpecs: Record<CueName, ToneSpec> = {
   },
 };
 
-/** Generate all original HTMLAudioElement cues plus the subtle ambient loop. */
-export function createSynthAudioBank(): {
-  music: HTMLMediaElement;
-  cues: Record<CueName, HTMLMediaElement>;
-} {
+const musicVolume = 0.5;
+
+const cueVolumes: Record<CueName, number> = {
+  jump: 0.8,
+  bounce: 0.85,
+  land: 0.6,
+  stomp: 0.75,
+  best: 0.8,
+  extraLife: 0.85,
+  rescue: 0.9,
+  bossClear: 0.9,
+  die: 0.8,
+  ui: 0.5,
+};
+
+/** Build PCM WAV HTMLAudioElements as fallback when Web Audio is unavailable. */
+function createHtmlAudioBank(
+  musicSamples: Float32Array,
+  cueSamples: Record<CueName, Float32Array>,
+): SynthAudioBank {
   const makeAudio = (src: string, volume: number) => {
     const el = new Audio(src);
     el.preload = "auto";
     el.volume = volume;
     return el;
   };
+  const makeCue = (name: CueName) =>
+    makeAudio(encodeWavDataUrl(cueSamples[name]), cueVolumes[name]);
   return {
-    music: makeAudio(synthesizeAmbientLoop(), 0.5),
+    music: makeAudio(encodeWavDataUrl(musicSamples), musicVolume),
     cues: {
-      jump: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.jump)), 0.8),
-      bounce: makeAudio(
-        encodeWavDataUrl(synthesizeTone(cueSpecs.bounce)),
-        0.85,
-      ),
-      land: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.land)), 0.6),
-      stomp: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.stomp)), 0.75),
-      best: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.best)), 0.8),
-      extraLife: makeAudio(
-        encodeWavDataUrl(synthesizeTone(cueSpecs.extraLife)),
-        0.85,
-      ),
-      rescue: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.rescue)), 0.9),
-      bossClear: makeAudio(
-        encodeWavDataUrl(synthesizeTone(cueSpecs.bossClear)),
-        0.9,
-      ),
-      die: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.die)), 0.8),
-      ui: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.ui)), 0.5),
+      jump: makeCue("jump"),
+      bounce: makeCue("bounce"),
+      land: makeCue("land"),
+      stomp: makeCue("stomp"),
+      best: makeCue("best"),
+      extraLife: makeCue("extraLife"),
+      rescue: makeCue("rescue"),
+      bossClear: makeCue("bossClear"),
+      die: makeCue("die"),
+      ui: makeCue("ui"),
     },
   };
+}
+
+/** Generate original synth cues and ambient loop via Web Audio (with WAV fallback). */
+export function createSynthAudioBank(): SynthAudioBank {
+  const musicSamples = synthesizeAmbientLoopSamples();
+  const cueSamples: Record<CueName, Float32Array> = {
+    jump: synthesizeTone(cueSpecs.jump),
+    bounce: synthesizeTone(cueSpecs.bounce),
+    land: synthesizeTone(cueSpecs.land),
+    stomp: synthesizeTone(cueSpecs.stomp),
+    best: synthesizeTone(cueSpecs.best),
+    extraLife: synthesizeTone(cueSpecs.extraLife),
+    rescue: synthesizeTone(cueSpecs.rescue),
+    bossClear: synthesizeTone(cueSpecs.bossClear),
+    die: synthesizeTone(cueSpecs.die),
+    ui: synthesizeTone(cueSpecs.ui),
+  };
+  const ContextCtor = getAudioContextCtor();
+  if (!ContextCtor) return createHtmlAudioBank(musicSamples, cueSamples);
+  const spec = (name: CueName) => ({
+    samples: cueSamples[name],
+    volume: cueVolumes[name],
+  });
+  return createWebAudioBank({
+    sampleRate: sampleRateHz,
+    music: { samples: musicSamples, volume: musicVolume },
+    cues: {
+      jump: spec("jump"),
+      bounce: spec("bounce"),
+      land: spec("land"),
+      stomp: spec("stomp"),
+      best: spec("best"),
+      extraLife: spec("extraLife"),
+      rescue: spec("rescue"),
+      bossClear: spec("bossClear"),
+      die: spec("die"),
+      ui: spec("ui"),
+    },
+    createContext: ContextCtor,
+  });
 }

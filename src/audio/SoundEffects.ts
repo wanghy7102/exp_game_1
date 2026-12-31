@@ -1,14 +1,14 @@
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
-import { AudioManager } from "./AudioManager";
+import { AudioManager, type PlayableAudio } from "./AudioManager";
 import type { CueName } from "./SynthCues";
 
 export const cueCooldownMs = 45;
 export const hardLandingVyPxPerSec = 500;
 
 export interface SoundEffectsOptions {
-  readonly music: HTMLMediaElement;
-  readonly cues: Record<CueName, HTMLMediaElement>;
+  readonly music: PlayableAudio;
+  readonly cues: Record<CueName, PlayableAudio>;
   readonly initialMuted: boolean;
   readonly getBestScore: () => number;
   readonly now?: () => number;
@@ -45,6 +45,7 @@ export class SoundEffects {
     if (hasWindow) {
       window.addEventListener("pointerdown", unlock, { passive: true });
       window.addEventListener("keydown", unlock);
+      window.addEventListener("click", unlock);
     }
     const offEvents = this.subscribeEvents(loop);
     return () => {
@@ -53,6 +54,7 @@ export class SoundEffects {
       if (hasWindow) {
         window.removeEventListener("pointerdown", unlock);
         window.removeEventListener("keydown", unlock);
+        window.removeEventListener("click", unlock);
       }
       this.stopStandaloneCues();
       this.manager.dispose();
@@ -70,7 +72,7 @@ export class SoundEffects {
       loop.on("restart", () => {
         this.priorBest = this.options.getBestScore();
         this.bestChimePlayed = false;
-        this.stopStandaloneCues();
+        this.stopCue("die");
       }),
       loop.on("playerJumped", () => this.playGameplayCue("jump")),
       loop.on("playerBounced", () => this.playGameplayCue("bounce")),
@@ -145,12 +147,16 @@ export class SoundEffects {
     void cue.play().catch(() => undefined);
   }
 
-  /** Stop and rewind standalone cues (`die`, `ui`) on mute, blur, restart, or shutdown. */
+  /** Stop and rewind a single cue immediately. */
+  private stopCue(name: CueName) {
+    const cue = this.options.cues[name];
+    cue.pause();
+    cue.currentTime = 0;
+  }
+
+  /** Stop and rewind standalone cues (`die`, `ui`) on mute, blur, or shutdown. */
   private stopStandaloneCues() {
-    for (const name of ["die", "ui"] as const) {
-      const cue = this.options.cues[name];
-      cue.pause();
-      cue.currentTime = 0;
-    }
+    this.stopCue("die");
+    this.stopCue("ui");
   }
 }
