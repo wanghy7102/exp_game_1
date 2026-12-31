@@ -16,7 +16,8 @@ export function readProbeFixture(): FixtureMode | undefined {
     raw === "bouncy" ||
     raw === "dangerous" ||
     raw === "stomp" ||
-    raw === "extraLife"
+    raw === "extraLife" ||
+    raw === "boss"
   ) {
     return raw;
   }
@@ -34,6 +35,7 @@ const probeDatasetKeys = [
   "bounces",
   "lives",
   "rescues",
+  "bossClears",
 ] as const;
 
 /** Clear all probe-managed data attributes from the canvas element. */
@@ -47,7 +49,7 @@ function bindProbeListeners(
   canvas: HTMLCanvasElement,
   getScreen: () => string,
 ) {
-  const bump = (key: "bounces" | "stomps" | "rescues") => {
+  const bump = (key: "bounces" | "stomps" | "rescues" | "bossClears") => {
     canvas.dataset[key] = String(Number(canvas.dataset[key] ?? 0) + 1);
   };
   return combineUnsubscribes([
@@ -57,11 +59,13 @@ function bindProbeListeners(
       canvas.dataset.bounces = "0";
       canvas.dataset.lives = "0";
       canvas.dataset.rescues = "0";
+      canvas.dataset.bossClears = "0";
     }),
     loop.on("livesUpdated", ({ lives }) => {
       canvas.dataset.lives = String(lives);
     }),
     loop.on("playerRescued", () => bump("rescues")),
+    loop.on("bossDefeated", () => bump("bossClears")),
     loop.on("renderPlayer", ({ x, y }) => {
       canvas.dataset.screen = getScreen();
       canvas.dataset.playerX = String(Math.round(x));

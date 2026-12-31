@@ -14,6 +14,7 @@
   - **Helmeted enemy (rare):** same body/eyes plus metallic steel helmet `#9fb3c8`, specular highlight `#e6f0fa`, dark rim `#4b5d73`, red top crest `#ff6b6b`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
   - **Extra-Life Star deck & pickup:** Full-width Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), floating golden 5-point star (`#ffd166` body, `#fff3b0` inner highlight & sparkle, `#c28a1d` drop shadow) with a large 360° dual-ring starburst (`#ffd166`, `#fff3b0`, `#72ebd9`) on pickup
+  - **Splitting Bosses:** Horned armored `bossBig` (`#9b3b62` / `#5c1d38` / `#d96b94`, gold horns) and spiked `bossMid` (`#d96b38` / `#873818`, gold crest) with segmented HP bars (`#16263f` bg, `#ff6b6b` fill)
   - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
   - Dust particles: `#b7cde4`
 

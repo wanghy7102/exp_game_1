@@ -37,6 +37,7 @@ function createAudioHarness(initialMuted = false, best = 2) {
     best: makeMockMedia(),
     extraLife: makeMockMedia(),
     rescue: makeMockMedia(),
+    bossClear: makeMockMedia(),
     die: makeMockMedia(),
     ui: makeMockMedia(),
   };
@@ -136,6 +137,9 @@ describe("SynthCues & SoundEffects", () => {
       livesRemaining: 0,
     });
     expect(h.cues.rescue.play).toHaveBeenCalledTimes(1);
+
+    h.loop.emit({ type: "bossDefeated", tierIndex: 100, y: -5840 });
+    expect(h.cues.bossClear.play).toHaveBeenCalledTimes(1);
 
     h.dispose();
   });

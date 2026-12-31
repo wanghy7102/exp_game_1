@@ -6,6 +6,7 @@ export type CueName =
   | "best"
   | "extraLife"
   | "rescue"
+  | "bossClear"
   | "die"
   | "ui";
 
@@ -157,6 +158,13 @@ const cueSpecs: Record<CueName, ToneSpec> = {
     volume: 0.28,
     wave: "sine",
   },
+  bossClear: {
+    startHz: 392,
+    endHz: 784,
+    durationSec: 0.32,
+    volume: 0.28,
+    wave: "triangle",
+  },
   die: {
     startHz: 300,
     endHz: 95,
@@ -200,6 +208,10 @@ export function createSynthAudioBank(): {
         0.85,
       ),
       rescue: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.rescue)), 0.9),
+      bossClear: makeAudio(
+        encodeWavDataUrl(synthesizeTone(cueSpecs.bossClear)),
+        0.9,
+      ),
       die: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.die)), 0.8),
       ui: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.ui)), 0.5),
     },

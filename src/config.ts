@@ -21,6 +21,31 @@ export const extraLifeBounds = {
 /** Post-rescue invulnerability duration in fixed 60 Hz ticks (2.0 s). */
 export const rescueInvulnerabilityTicks = 120;
 
+/** Stage-1 Big Boss stats and split geometry on 100-block arena decks. */
+export const bossBigConfig = {
+  width: 68,
+  height: 56,
+  hp: 10,
+  normalStompDamage: 1,
+  fastFallStompDamage: 2,
+  speedPxPerSec: 62,
+  splitSpreadPx: 96,
+} as const;
+
+/** Stage-2 Medium Boss stats and split geometry into regular patrol enemies. */
+export const bossMidConfig = {
+  width: 44,
+  height: 38,
+  hp: 3,
+  normalStompDamage: 1,
+  fastFallStompDamage: 3,
+  speedPxPerSec: 82,
+  midCenterSpeedPxPerSec: 74,
+  splitSpreadPx: 52,
+  minionFastSpeedPxPerSec: 80,
+  minionCenterSpeedPxPerSec: 68,
+} as const;
+
 /** World Y coordinate of the starting base floor top (Y increases downward). */
 export const startBaselineY = 560;
 

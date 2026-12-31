@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import { viewport, wallWidthPx } from "../config";
 import type { Enemy, Events, Platform } from "../events/types";
+import { drawBossEnemy } from "./DrawBoss";
 import { palette } from "./palette";
 
 export { palette };
@@ -154,7 +155,7 @@ function drawSingleEnemy(
     .fillRect(x + 18 + shift, y + 8, 4, 4);
 }
 
-/** Draw all visible patrolling enemies with crown or helmet and animated feet. */
+/** Draw all visible patrolling, helmeted, and boss enemies. */
 export function drawEnemies(
   g: Phaser.GameObjects.Graphics,
   enemies: readonly Enemy[],
@@ -165,12 +166,17 @@ export function drawEnemies(
   for (const enemy of enemies) {
     const x = Math.round(enemy.x) + sx;
     const y = Math.round(enemy.y - cameraTop) + sy;
-    if (
-      y + enemy.height < -helmetTopOffsetPx ||
-      y - helmetTopOffsetPx > viewport.height
-    )
+    const topMargin =
+      enemy.kind === "bossBig" || enemy.kind === "bossMid"
+        ? 20
+        : helmetTopOffsetPx;
+    if (y + enemy.height < -topMargin || y - topMargin > viewport.height)
       continue;
-    drawSingleEnemy(g, enemy, x, y);
+    if (enemy.kind === "bossBig" || enemy.kind === "bossMid") {
+      drawBossEnemy(g, enemy, x, y);
+    } else {
+      drawSingleEnemy(g, enemy, x, y);
+    }
   }
 }
 

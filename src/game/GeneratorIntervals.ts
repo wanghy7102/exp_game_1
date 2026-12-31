@@ -1,14 +1,24 @@
 import {
+  bossBigConfig,
+  enemyBounds,
   extraLifeBounds,
+  extraLifeIntervalBlocks,
   platformDefaults,
   playableMaxX,
   playableMinX,
   playerBounds,
   viewport,
 } from "../config";
-import type { ExtraLifePickup, Platform } from "../events/types";
+import type {
+  Enemy,
+  EnemyKind,
+  ExtraLifePickup,
+  Platform,
+} from "../events/types";
 
 const longNormalChance = 0.32;
+const bouncyUnlockTier = 2;
+const bouncyChance = 0.18;
 
 // Discrete 60 Hz bouncy apex (~198.3 px) + player height (36 px) ≈ 234.3 px,
 // leaving clearance under a tier +4 platform bottom (4 × 64 - 14 = 242 px).
@@ -109,6 +119,36 @@ export function pickSafePlatformWidth(
   return Math.round(min + rng() * span);
 }
 
+/** Return true when tierIndex sits within clearanceTiers below a boss arena deck. */
+export function isApproachingBossArena(
+  tierIndex: number,
+  arenaInterval: number,
+  clearanceTiers: number,
+): boolean {
+  const dist = arenaInterval - (tierIndex % arenaInterval);
+  return dist >= 1 && dist <= clearanceTiers;
+}
+
+/**
+ * Roll the safe platform kind for tierIndex, keeping the clearance zone beneath
+ * each 100-block boss deck Normal-only so bouncy launches never hit bossBig from below.
+ */
+export function rollSafePlatformKind(
+  tierIndex: number,
+  rng: () => number,
+  forcedKind?: "normal" | "bouncy",
+): "normal" | "bouncy" {
+  if (forcedKind) return forcedKind;
+  const approaching = isApproachingBossArena(
+    tierIndex,
+    extraLifeIntervalBlocks,
+    bouncyClearanceTiers,
+  );
+  const allowBouncy =
+    !approaching && tierIndex >= bouncyUnlockTier && rng() < bouncyChance;
+  return allowBouncy ? "bouncy" : "normal";
+}
+
 /** Build a full-width Normal floor (starting base or 100-block extra-life deck) at y. */
 export function createFullWidthFloor(id: number, y: number): Platform {
   return {
@@ -121,7 +161,7 @@ export function createFullWidthFloor(id: number, y: number): Platform {
   };
 }
 
-/** Build a floating Extra-Life Totem pickup centered above deckY. */
+/** Build a floating Extra-Life Star pickup centered above deckY. */
 export function createExtraLifePickup(
   id: number,
   deckY: number,
@@ -132,5 +172,121 @@ export function createExtraLifePickup(
     y: deckY - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx,
     width: extraLifeBounds.width,
     height: extraLifeBounds.height,
+  };
+}
+
+/** Build a Stage-1 Big Boss centered on a full-width arena deck. */
+export function createBigBoss(
+  id: number,
+  deckY: number,
+  bossTier: number,
+): Enemy {
+  return {
+    id,
+    x: Math.round((viewport.width - bossBigConfig.width) / 2),
+    y: deckY - bossBigConfig.height,
+    width: bossBigConfig.width,
+    height: bossBigConfig.height,
+    vx: bossBigConfig.speedPxPerSec,
+    minX: playableMinX,
+    maxX: playableMaxX,
+    kind: "bossBig",
+    hp: bossBigConfig.hp,
+    maxHp: bossBigConfig.hp,
+    bossTier,
+  };
+}
+
+/** Build a Dangerous spike platform positioned inside a validated safe interval. */
+export function createHazardInSlot(
+  id: number,
+  y: number,
+  slot: Interval,
+  rng: () => number,
+): Platform {
+  const width = platformDefaults.dangerousWidth;
+  const x = Math.round(slot.start + rng() * (slot.end - slot.start - width));
+  return {
+    id,
+    x,
+    y,
+    width,
+    height: platformDefaults.height,
+    kind: "dangerous",
+  };
+}
+
+/** Build a patrol or helmeted enemy bound strictly to its host platform. */
+export function createEnemyOnHost(
+  id: number,
+  host: Platform,
+  kind: EnemyKind,
+  direction: -1 | 1,
+  rng: () => number,
+): Enemy {
+  const spawnSpan = Math.max(0, host.width - enemyBounds.width);
+  return {
+    id,
+    x: Math.round(host.x + rng() * spawnSpan),
+    y: host.y - enemyBounds.height,
+    width: enemyBounds.width,
+    height: enemyBounds.height,
+    vx: direction * enemyBounds.speedPxPerSec,
+    minX: host.x,
+    maxX: host.x + host.width,
+    kind,
+  };
+}
+
+/** Choose left or right horizontal step direction without pinning against either wall. */
+export function chooseStepDirection(
+  prevCenterX: number,
+  minCenterX: number,
+  maxCenterX: number,
+  minStepPx: number,
+  rng: () => number,
+): -1 | 1 {
+  const coinFlipThreshold = 0.5;
+  if (prevCenterX - minStepPx < minCenterX) return 1;
+  if (prevCenterX + minStepPx > maxCenterX) return -1;
+  return rng() < coinFlipThreshold ? -1 : 1;
+}
+
+/** Compute the next safe Normal or Bouncy platform clamped within playable tower walls. */
+export function createReachableSafePlatform(
+  id: number,
+  y: number,
+  kind: "normal" | "bouncy",
+  prevCenterX: number,
+  minStepPx: number,
+  maxDeltaPx: number,
+  rng: () => number,
+): { platform: Platform; centerX: number } {
+  const width = pickSafePlatformWidth(kind, rng);
+  const halfWidth = width / 2;
+  const minCenterX = playableMinX + halfWidth;
+  const maxCenterX = playableMaxX - halfWidth;
+  const dir = chooseStepDirection(
+    prevCenterX,
+    minCenterX,
+    maxCenterX,
+    minStepPx,
+    rng,
+  );
+  const step = minStepPx + rng() * (maxDeltaPx - minStepPx);
+  const centerX = Math.max(
+    minCenterX,
+    Math.min(maxCenterX, prevCenterX + dir * step),
+  );
+  return {
+    platform: {
+      id,
+      x: Math.round(centerX - halfWidth),
+      y,
+      width,
+      height: platformDefaults.height,
+      kind,
+    },
+    centerX,
   };
 }

@@ -69,4 +69,19 @@ describe("VisualEffects", () => {
     fx.radialBurst(200, 300, [0xffd166], 24, 210, 7);
     expect(fx.getParticles()).toHaveLength(0);
   });
+
+  it("eases platformDropOffset smoothly from negative Y back to 0 and respects reducedMotion", () => {
+    const fx = new VisualEffects();
+    fx.triggerPlatformDrop([42]);
+    expect(fx.platformDropOffset(42)).toBe(-220);
+    fx.step();
+    expect(fx.platformDropOffset(42)).toBeGreaterThan(-220);
+    expect(fx.platformDropOffset(42)).toBeLessThan(0);
+    for (let i = 0; i < 30; i++) fx.step();
+    expect(fx.platformDropOffset(42)).toBe(0);
+
+    fx.setReducedMotion(true);
+    fx.triggerPlatformDrop([42]);
+    expect(fx.platformDropOffset(42)).toBe(0);
+  });
 });

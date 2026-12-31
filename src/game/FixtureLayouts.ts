@@ -11,11 +11,14 @@ import type {
   FixtureMode,
   Platform,
 } from "../events/types";
+import { createBigBoss } from "./GeneratorIntervals";
 
 const dangerousFixtureOffsetY = 56;
 // Placed at y = 436 (bottom 450) so a jump passes through the pickup (466..488)
 // and hits the spike with feet at 486 (< ledge top 496), rescuing onto the ledge.
 const extraLifeFixtureSpikeOffsetY = 124;
+const bossFixtureOffsetX = 54;
+const bossFixtureUnlockOffsets = [1, 2] as const;
 const fixtureEnemySpeedPxPerSec = 0;
 const stompLedgeOffsetX = 12;
 const stompLedgeExtraWidth = 44;
@@ -117,6 +120,29 @@ function createExtraLifeFixture(
   };
 }
 
+/** Build two safe Normal ledges that drop in when the boss fixture clears. */
+export function createBossFixtureUnlock(
+  nextPlatform: (step: number, y: number) => Platform,
+): GeneratedBatch {
+  return {
+    platforms: bossFixtureUnlockOffsets.map((step) =>
+      nextPlatform(step, startBaselineY - step * blockHeightPx),
+    ),
+    enemies: [],
+    pickups: [],
+  };
+}
+
+/** Build a stationary Stage-1 Big Boss fixture offset right for safe start. */
+function createBossFixture(enemyId: number, center: number): GeneratedBatch {
+  const boss = createBigBoss(enemyId, startBaselineY, 1);
+  return {
+    platforms: [],
+    enemies: [{ ...boss, x: center + bossFixtureOffsetX, vx: 0 }],
+    pickups: [],
+  };
+}
+
 /** Generate deterministic layouts strictly for gated browser-test fixtures. */
 export function createFixtureBatch(
   fixture: FixtureMode,
@@ -151,5 +177,6 @@ export function createFixtureBatch(
   if (fixture === "extraLife") {
     return createExtraLifeFixture(platformId, pickupId, center);
   }
+  if (fixture === "boss") return createBossFixture(enemyId, center);
   return createStompFixture(platformId, enemyId, center);
 }

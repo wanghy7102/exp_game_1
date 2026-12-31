@@ -228,34 +228,68 @@ describe("PlatformGenerator", () => {
     expect(afterRestart).toEqual(fresh);
   });
 
-  it("places full-width Normal decks with centered Extra-Life Totem pickups every 100 blocks and zero hazards or enemies", () => {
+  it("pauses generation at block 100 for a Big Boss, then unlocks the star and drops platforms on bossDefeated", () => {
+    const loop = new EventLoop<Events>();
+    new PlatformGenerator().connect(loop);
+    const platforms: Platform[] = [];
+    const enemies: Enemy[] = [];
+    const pickups: ExtraLifePickup[] = [];
+    const dropped: number[] = [];
+    loop.on("platformsReset", (e) => platforms.push(...e.platforms));
+    loop.on("platformsAdded", (e) => platforms.push(...e.platforms));
+    loop.on("enemiesReset", (e) => enemies.push(...e.enemies));
+    loop.on("enemiesAdded", (e) => enemies.push(...e.enemies));
+    loop.on("pickupsReset", (e) => pickups.push(...e.pickups));
+    loop.on("pickupsAdded", (e) => pickups.push(...e.pickups));
+    loop.on("platformsDropped", (e) => dropped.push(...e.platformIds));
+
+    loop.emit({ type: "restart", seed: 77 });
     const fullTop = -extraLifeIntervalBlocks * 2 * blockHeightPx - 320;
-    const { platforms, enemies, pickups } = generateForSeed(77, fullTop);
-    for (const block of [
-      extraLifeIntervalBlocks,
-      extraLifeIntervalBlocks * 2,
-    ]) {
-      const y = startBaselineY - block * blockHeightPx;
-      const tierPlatforms = platforms.filter((p) => p.y === y);
-      expect(tierPlatforms).toEqual([
-        expect.objectContaining({
-          x: playableMinX,
-          y,
-          width: playableMaxX - playableMinX,
-          kind: "normal",
-        }),
-      ]);
-      expect(enemies.filter((e) => e.y + e.height === y)).toHaveLength(0);
-      const expectedPickupY =
-        y - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx;
-      expect(pickups.filter((p) => p.y === expectedPickupY)).toEqual([
-        expect.objectContaining({
-          x: Math.round((viewport.width - extraLifeBounds.width) / 2),
-          y: expectedPickupY,
-          width: extraLifeBounds.width,
-          height: extraLifeBounds.height,
-        }),
-      ]);
-    }
+    loop.emit({
+      type: "cameraUpdated",
+      top: fullTop,
+      bottom: fullTop + viewport.height,
+    });
+    loop.emit({ type: "spawn" });
+
+    const block100Y = startBaselineY - extraLifeIntervalBlocks * blockHeightPx;
+    expect(platforms.filter((p) => p.y < block100Y)).toHaveLength(0);
+    // Keep the 4 tiers directly beneath block 100 free of bouncy pads.
+    const approachMinY = block100Y + blockHeightPx;
+    const approachMaxY = block100Y + bouncyClearanceTiers * blockHeightPx;
+    const approachBouncy = platforms.filter(
+      (p) => p.kind === "bouncy" && p.y >= approachMinY && p.y <= approachMaxY,
+    );
+    expect(approachBouncy).toHaveLength(0);
+    expect(pickups).toHaveLength(0);
+    expect(platforms.filter((p) => p.y === block100Y)).toEqual([
+      expect.objectContaining({
+        x: playableMinX,
+        y: block100Y,
+        width: playableMaxX - playableMinX,
+        kind: "normal",
+      }),
+    ]);
+    expect(
+      enemies.filter((e) => e.bossTier === extraLifeIntervalBlocks),
+    ).toEqual([
+      expect.objectContaining({ kind: "bossBig", hp: 10, maxHp: 10 }),
+    ]);
+
+    loop.emit({
+      type: "bossDefeated",
+      tierIndex: extraLifeIntervalBlocks,
+      y: block100Y,
+    });
+    const expectedStarY =
+      block100Y - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx;
+    expect(pickups).toEqual([
+      expect.objectContaining({
+        x: Math.round((viewport.width - extraLifeBounds.width) / 2),
+        y: expectedStarY,
+      }),
+    ]);
+    expect(platforms.filter((p) => p.y < block100Y).length).toBeGreaterThan(0);
+    expect(dropped.length).toBeGreaterThan(0);
   });
 });

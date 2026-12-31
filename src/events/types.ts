@@ -3,9 +3,10 @@ export type ClimberAction =
 
 export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
-export type EnemyKind = "patrol" | "helmet";
+export type EnemyKind = "patrol" | "helmet" | "bossBig" | "bossMid";
 
-export type FixtureMode = "bouncy" | "dangerous" | "stomp" | "extraLife";
+export type FixtureMode =
+  "bouncy" | "dangerous" | "stomp" | "extraLife" | "boss";
 
 export interface ExtraLifePickup {
   readonly id: number;
@@ -34,6 +35,9 @@ export interface Enemy {
   readonly minX: number;
   readonly maxX: number;
   readonly kind: EnemyKind;
+  readonly hp?: number;
+  readonly maxHp?: number;
+  readonly bossTier?: number;
 }
 
 export interface InputSnapshot {
@@ -94,6 +98,16 @@ export type Events = {
     enemyId: number;
     enemyTop: number;
     enemyKind?: EnemyKind;
+    fastFalling?: boolean;
+  };
+  bossDefeated: {
+    type: "bossDefeated";
+    tierIndex: number;
+    y: number;
+  };
+  platformsDropped: {
+    type: "platformsDropped";
+    platformIds: readonly number[];
   };
   playerSettled: {
     type: "playerSettled";

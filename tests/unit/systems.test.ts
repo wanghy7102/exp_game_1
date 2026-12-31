@@ -714,4 +714,166 @@ describe("M2 systems", () => {
     loop.emit({ type: "restart", seed: 2 });
     expect(lives).toBe(0);
   });
+
+  it("handles bossBig (10/5 combo) -> 3 bossMid (3/1 combo) -> 9 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+    const loop = new EventLoop<Events>();
+    new EnemyManager().connect(loop);
+    let snapshot: readonly Enemy[] = [];
+    const defeated: Events["bossDefeated"][] = [];
+    loop.on("enemiesSnapshot", ({ enemies }) => {
+      snapshot = enemies;
+    });
+    loop.on("bossDefeated", (e) => defeated.push(e));
+    loop.emit({
+      type: "enemiesReset",
+      enemies: [
+        {
+          id: 50,
+          x: 206,
+          y: 444,
+          width: 68,
+          height: 56,
+          vx: 62,
+          minX: 6,
+          maxX: 474,
+          kind: "bossBig",
+          hp: 10,
+          maxHp: 10,
+          bossTier: 100,
+        },
+      ],
+    });
+
+    // 2 fast-fall stomps (4 dmg) + 5 normal stomps (5 dmg) = 9 dmg -> 1 HP left.
+    for (let i = 0; i < 2; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: 50,
+        enemyTop: 444,
+        fastFalling: true,
+      });
+    }
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: 50,
+        enemyTop: 444,
+        fastFalling: false,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(1);
+    expect(snapshot[0]?.hp).toBe(1);
+    expect(defeated).toHaveLength(0);
+
+    // Final normal stomp splits bossBig into 3 bossMid (3 HP each).
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: 50,
+      enemyTop: 444,
+      fastFalling: false,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(3);
+    expect(snapshot.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(
+      true,
+    );
+
+    // Defeat first bossMid with 1 fast-fall stomp, second with 3 normal, third with 1 normal + 1 fast-fall.
+    const [mid0, mid1, mid2] = snapshot;
+    if (!mid0 || !mid1 || !mid2) throw new Error("Expected 3 bossMid enemies");
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid0.id,
+      enemyTop: mid0.y,
+      fastFalling: true,
+    });
+    for (let i = 0; i < 3; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid1.id,
+        enemyTop: mid1.y,
+        fastFalling: false,
+      });
+    }
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid2.id,
+      enemyTop: mid2.y,
+      fastFalling: false,
+    });
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid2.id,
+      enemyTop: mid2.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(9);
+    expect(snapshot.every((e) => e.kind === "patrol")).toBe(true);
+    expect(defeated).toHaveLength(0);
+
+    // Defeat first 8 patrol enemies -> no bossDefeated yet; 9th emits bossDefeated.
+    const regulars = [...snapshot];
+    for (let i = 0; i < regulars.length; i++) {
+      const target = regulars[i];
+      if (!target) continue;
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: target.id,
+        enemyTop: target.y,
+      });
+      if (i < regulars.length - 1) expect(defeated).toHaveLength(0);
+    }
+    expect(defeated).toEqual([
+      { type: "bossDefeated", tierIndex: 100, y: 500 },
+    ]);
+
+    // Overlapping dual valid top-stomp never triggers fatal enemy hit.
+    const multiStomp = createCollisionHarness();
+    multiStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 105,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 240,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      },
+      [],
+      [baseEnemy, { ...baseEnemy, id: 9, x: 112 }],
+    );
+    expect(multiStomp.outcomes).toEqual(["stomp:1"]);
+  });
+
+  it("maximizes enemy separation during multi-enemy boss rescues", () => {
+    const deck: Platform = {
+      id: 1,
+      x: 6,
+      y: 560,
+      width: 468,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const pos = findRescuePosition({
+      playerX: 200,
+      playerFeetY: 540,
+      platforms: [deck],
+      enemies: [
+        { ...baseEnemy, id: 1, x: 20, y: 536, minX: 6, maxX: 474 },
+        { ...baseEnemy, id: 2, x: 420, y: 536, minX: 6, maxX: 474 },
+      ],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(pos.x).toBeGreaterThan(150);
+    expect(pos.x).toBeLessThan(300);
+  });
 });

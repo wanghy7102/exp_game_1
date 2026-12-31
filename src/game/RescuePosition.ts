@@ -72,7 +72,46 @@ function selectRescuePlatform(
   })[0];
 }
 
-/** Choose a horizontal spawn position on target, maximizing separation from any patrolling enemy. */
+/** Measure horizontal distance from a candidate player span to the nearest enemy. */
+function nearestEnemyDistance(x: number, enemies: readonly Enemy[]): number {
+  const centerX = x + playerBounds.width / 2;
+  let best = Number.POSITIVE_INFINITY;
+  for (const enemy of enemies) {
+    best = Math.min(best, Math.abs(enemy.x + enemy.width / 2 - centerX));
+  }
+  return best;
+}
+
+/** Pick the candidate X maximizing distance to the nearest enemy on a crowded ledge. */
+function pickMaxSeparationX(
+  ledgeEnemies: readonly Enemy[],
+  minOnLedge: number,
+  maxOnLedge: number,
+): number {
+  const sorted = [...ledgeEnemies].sort((a, b) => a.x - b.x);
+  const candidates: number[] = [minOnLedge, maxOnLedge];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const curr = sorted[i];
+    if (!prev || !curr) continue;
+    const mid = Math.round(
+      (prev.x + prev.width + curr.x - playerBounds.width) / 2,
+    );
+    candidates.push(Math.max(minOnLedge, Math.min(maxOnLedge, mid)));
+  }
+  let bestX = minOnLedge;
+  let bestDist = -1;
+  for (const candidate of candidates) {
+    const dist = nearestEnemyDistance(candidate, ledgeEnemies);
+    if (dist > bestDist) {
+      bestDist = dist;
+      bestX = candidate;
+    }
+  }
+  return bestX;
+}
+
+/** Choose a horizontal spawn position on target, maximizing separation from patrolling enemies. */
 function chooseRescueX(
   target: Platform,
   playerX: number,
@@ -84,13 +123,17 @@ function chooseRescueX(
     target.x + target.width - playerBounds.width,
   );
   if (maxOnLedge <= minOnLedge) return minOnLedge;
-  const enemy = enemies.find((e) => e.y + e.height === target.y);
-  if (!enemy) {
+  const ledgeEnemies = enemies.filter((e) => e.y + e.height === target.y);
+  if (ledgeEnemies.length === 0) {
     return Math.max(minOnLedge, Math.min(maxOnLedge, Math.round(playerX)));
   }
-  const enemyCenterX = enemy.x + enemy.width / 2;
-  const targetCenterX = target.x + target.width / 2;
-  return enemyCenterX > targetCenterX ? minOnLedge : maxOnLedge;
+  if (ledgeEnemies.length === 1) {
+    const enemy = ledgeEnemies[0];
+    if (!enemy) return minOnLedge;
+    const enemyCenterX = enemy.x + enemy.width / 2;
+    return enemyCenterX > target.x + target.width / 2 ? minOnLedge : maxOnLedge;
+  }
+  return pickMaxSeparationX(ledgeEnemies, minOnLedge, maxOnLedge);
 }
 
 /**

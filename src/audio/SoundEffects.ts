@@ -80,6 +80,7 @@ export class SoundEffects {
       loop.on("enemyStomped", () => this.playGameplayCue("stomp")),
       loop.on("extraLifeCollected", () => this.playGameplayCue("extraLife")),
       loop.on("playerRescued", () => this.playGameplayCue("rescue")),
+      loop.on("bossDefeated", () => this.playGameplayCue("bossClear")),
       loop.on("playerDied", () => this.playStandaloneCue("die")),
       loop.on("scoreUpdated", ({ score }) => {
         if (

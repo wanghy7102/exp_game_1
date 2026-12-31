@@ -27,12 +27,14 @@ interface CollisionOutcome {
   readonly deathReason?: DeathReason;
   readonly rescued?: RescueOutcome;
   readonly stompedEnemy?: Enemy;
+  readonly fastFalling: boolean;
   readonly landed?: Platform;
   readonly impactVy: number;
 }
 
 const emptyOutcome: CollisionOutcome = {
   collectedPickups: [],
+  fastFalling: false,
   impactVy: 0,
 };
 
@@ -114,6 +116,7 @@ export class CollisionResolver {
       deathReason: rescued ? undefined : fatalReason,
       rescued,
       stompedEnemy,
+      fastFalling: player.fastFalling,
       landed,
       impactVy: player.vy,
     };
@@ -199,8 +202,8 @@ export class CollisionResolver {
       // Helmeted enemies deflect regular stomps and require an active fast-fall slam.
       const canDefeat =
         isTopStomp && (enemy.kind !== "helmet" || player.fastFalling);
-      if (canDefeat && (!stompedEnemy || enemy.y < stompedEnemy.y)) {
-        stompedEnemy = enemy;
+      if (canDefeat) {
+        if (!stompedEnemy || enemy.y < stompedEnemy.y) stompedEnemy = enemy;
       } else {
         enemyHit = true;
       }
@@ -259,6 +262,7 @@ export class CollisionResolver {
         enemyId: stompedEnemy.id,
         enemyTop: stompedEnemy.y,
         enemyKind: stompedEnemy.kind,
+        fastFalling: this.pending.fastFalling,
       });
       return;
     }

@@ -1,15 +1,20 @@
 import type Phaser from "phaser";
 import {
-  blockHeightPx,
   extraLifeBounds,
   fixedStepSeconds,
   playerBounds,
-  startBaselineY,
   viewport,
-  wallWidthPx,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Enemy, Events, ExtraLifePickup, Platform } from "../events/types";
+import type {
+  Enemy,
+  EnemyKind,
+  Events,
+  ExtraLifePickup,
+  Platform,
+} from "../events/types";
+import { createAltitudeLabelPool, drawAltitudeLines } from "./DrawAltitude";
+import { syncEnemiesWithDrops } from "./DrawBoss";
 import {
   drawBouncyPlatform,
   drawDangerEdge,
@@ -25,7 +30,6 @@ import {
 import { drawExtraLifePickups } from "./DrawStar";
 import { VisualEffects } from "./Effects";
 
-const majorBlockInterval = 5;
 const labelPoolSize = 4;
 
 /**
@@ -50,7 +54,7 @@ export class GameRenderer {
     graphics: Phaser.GameObjects.Graphics,
     scene?: Phaser.Scene,
   ) {
-    this.labels = scene ? this.createLabelPool(scene) : [];
+    this.labels = scene ? createAltitudeLabelPool(scene, labelPoolSize) : [];
     const off = combineUnsubscribes([
       this.subscribeEffects(loop),
       this.subscribeRender(loop, graphics),
@@ -62,11 +66,12 @@ export class GameRenderer {
     };
   }
 
-  /** Play dust/spark bursts and shake for a defeated patrol or helmeted enemy. */
-  private onEnemyStomped(enemyTop: number, enemyKind?: "patrol" | "helmet") {
-    const heavy = enemyKind === "helmet";
+  /** Play dust/spark bursts and shake for a defeated or hit enemy. */
+  private onEnemyStomped(enemyTop: number, enemyKind?: EnemyKind) {
+    const heavy = enemyKind !== undefined && enemyKind !== "patrol";
     this.effects.shake(heavy ? 5 : 4, heavy ? 9 : 7);
-    const color = heavy ? palette.helmetHighlight : palette.enemyCrown;
+    const color =
+      enemyKind === "helmet" ? palette.helmetHighlight : palette.enemyCrown;
     this.effects.burst(
       this.lastPlayerCenterX,
       enemyTop,
@@ -93,9 +98,8 @@ export class GameRenderer {
     this.effects.burst(this.lastPlayerCenterX, top, palette.bouncyCap, 6, 95);
   }
 
-  /** Play a large 360° dual-ring starburst for star collection or rescue. */
-  private starBurst(x: number, y: number, save: boolean) {
-    const { width, height } = save ? playerBounds : extraLifeBounds;
+  /** Play a large 360° dual-ring starburst centered at (cx, cy). */
+  private starBurst(cx: number, cy: number, save: boolean) {
     const colors = [
       palette.totemGold,
       palette.totemHighlight,
@@ -103,8 +107,8 @@ export class GameRenderer {
     ];
     if (save) this.effects.shake(5, 10);
     this.effects.radialBurst(
-      x + width / 2,
-      y + height / 2,
+      cx,
+      cy,
       colors,
       save ? 20 : 24,
       save ? 190 : 210,
@@ -112,9 +116,11 @@ export class GameRenderer {
     );
   }
 
-  /** Connect motion preferences and gameplay fact events to VisualEffects. */
+  /** Connect motion, restart, star, boss-clear, and drop-in effect listeners. */
   private subscribeEffects(loop: EventLoop<Events>) {
     const fx = this.effects;
+    const sHalfW = extraLifeBounds.width / 2;
+    const sHalfH = extraLifeBounds.height / 2;
     return combineUnsubscribes([
       loop.on("motionPreference", ({ reduced }) => {
         this.reducedMotion = reduced;
@@ -124,8 +130,34 @@ export class GameRenderer {
         this.animTicks = 0;
         fx.reset();
       }),
-      loop.on("extraLifeCollected", ({ x, y }) => this.starBurst(x, y, false)),
-      loop.on("playerRescued", ({ x, y }) => this.starBurst(x, y, true)),
+      loop.on("extraLifeCollected", ({ x, y }) =>
+        this.starBurst(x + sHalfW, y + sHalfH, false),
+      ),
+      loop.on("playerRescued", ({ x, y }) =>
+        this.starBurst(
+          x + playerBounds.width / 2,
+          y + playerBounds.height / 2,
+          true,
+        ),
+      ),
+      loop.on("bossDefeated", ({ y }) =>
+        this.starBurst(
+          viewport.width / 2,
+          y - extraLifeBounds.hoverOffsetPx - sHalfH,
+          true,
+        ),
+      ),
+      loop.on("platformsDropped", ({ platformIds }) =>
+        fx.triggerPlatformDrop(platformIds),
+      ),
+      this.subscribeActionEffects(loop),
+    ]);
+  }
+
+  /** Connect per-tick motion, jump, bounce, stomp, and death effect listeners. */
+  private subscribeActionEffects(loop: EventLoop<Events>) {
+    const fx = this.effects;
+    return combineUnsubscribes([
       loop.on("advance", () => {
         this.animTicks++;
         fx.step(fixedStepSeconds);
@@ -166,21 +198,6 @@ export class GameRenderer {
     ]);
   }
 
-  /** Create a small reusable pool of world-space altitude marker labels. */
-  private createLabelPool(scene: Phaser.Scene): Phaser.GameObjects.Text[] {
-    const pool: Phaser.GameObjects.Text[] = [];
-    for (let i = 0; i < labelPoolSize; i++) {
-      const text = scene.add.text(wallWidthPx + 6, 0, "", {
-        fontFamily: "monospace",
-        fontSize: "11px",
-        color: "#6e93bd",
-      });
-      text.setVisible(false);
-      pool.push(text);
-    }
-    return pool;
-  }
-
   /** Render one complete frame in world-to-screen coordinates. */
   private drawFrame(
     graphics: Phaser.GameObjects.Graphics,
@@ -192,7 +209,7 @@ export class GameRenderer {
     graphics.clear();
     graphics.fillStyle(palette.background).fillRect(0, 0, width, height);
     drawMasonryBackdrop(graphics, this.cameraTop);
-    this.drawAltitudeLines(graphics);
+    drawAltitudeLines(graphics, this.cameraTop, this.labels);
     this.drawPlatforms(graphics, shake.x, shake.y);
     const starTicks = this.reducedMotion ? 0 : this.animTicks;
     drawExtraLifePickups(
@@ -203,7 +220,10 @@ export class GameRenderer {
       shake.y,
       starTicks,
     );
-    drawEnemies(graphics, this.enemies, this.cameraTop, shake.x, shake.y);
+    const synced = syncEnemiesWithDrops(this.enemies, this.platforms, (id) =>
+      this.effects.platformDropOffset(id),
+    );
+    drawEnemies(graphics, synced, this.cameraTop, shake.x, shake.y);
     drawPlayer(
       graphics,
       player,
@@ -217,47 +237,6 @@ export class GameRenderer {
     if (this.cameraTop < 0) drawDangerEdge(graphics);
   }
 
-  /** Draw horizontal block-row grid lines and update 5-block altitude labels. */
-  private drawAltitudeLines(graphics: Phaser.GameObjects.Graphics) {
-    const topBlock = Math.ceil(
-      (startBaselineY - this.cameraTop) / blockHeightPx,
-    );
-    const bottomBlock = Math.floor(
-      (startBaselineY - (this.cameraTop + viewport.height)) / blockHeightPx,
-    );
-    let labelIndex = 0;
-    for (let block = bottomBlock; block <= topBlock; block++) {
-      if (this.drawBlockLine(graphics, block, labelIndex)) labelIndex++;
-    }
-    for (let i = labelIndex; i < this.labels.length; i++) {
-      this.labels[i]?.setVisible(false);
-    }
-  }
-
-  /** Draw a single altitude grid line and return true if a major label was placed. */
-  private drawBlockLine(
-    graphics: Phaser.GameObjects.Graphics,
-    block: number,
-    labelIndex: number,
-  ): boolean {
-    const screenY = Math.round(
-      startBaselineY - block * blockHeightPx - this.cameraTop,
-    );
-    if (screenY < 0 || screenY > viewport.height) return false;
-    const isMajor = block > 0 && block % majorBlockInterval === 0;
-    const color = isMajor ? palette.majorBlockLine : palette.blockLine;
-    graphics
-      .lineStyle(1, color)
-      .lineBetween(0, screenY, viewport.width, screenY);
-    const label = this.labels[labelIndex];
-    if (!isMajor || screenY < 14 || !label) return false;
-    label
-      .setText(`${block}`)
-      .setPosition(wallWidthPx + 6, screenY - 14)
-      .setVisible(true);
-    return true;
-  }
-
   /** Draw all visible platforms with shape-distinct pixel silhouettes. */
   private drawPlatforms(
     graphics: Phaser.GameObjects.Graphics,
@@ -265,7 +244,8 @@ export class GameRenderer {
     sy: number,
   ) {
     for (const platform of this.platforms) {
-      const screenY = Math.round(platform.y - this.cameraTop) + sy;
+      const dropY = this.effects.platformDropOffset(platform.id);
+      const screenY = Math.round(platform.y - this.cameraTop) + sy + dropY;
       if (screenY + platform.height < -12 || screenY - 12 > viewport.height)
         continue;
       const x = platform.x + sx;
