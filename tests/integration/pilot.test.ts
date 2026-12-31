@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { playerBounds, ticksPerSecond } from "../../src/config";
+import {
+  extraLifeIntervalBlocks,
+  playerBounds,
+  ticksPerSecond,
+} from "../../src/config";
 import { EventLoop } from "../../src/events/EventLoop";
 import type {
   DeathReason,
@@ -38,7 +42,7 @@ const idle: InputSnapshot = {
   fastFall: false,
 };
 
-const targetWinScore = 10;
+const targetWinScore = extraLifeIntervalBlocks;
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /** Create a headless climber world driven purely by InputSnapshot commands. */
@@ -165,7 +169,17 @@ function choosePolicy(
     return [{ ...idle, jumpHeld: true, jumpPressed: state.grounded }];
 
   const playerCenter = state.x + state.width / 2;
-  const targetCenter = target.x + target.width / 2;
+  // On full-width boss decks, aim for the open side opposite the patrolling boss.
+  const targetEnemy =
+    profile === "expert"
+      ? state.enemies.find((e) => e.y + e.height === target.y)
+      : undefined;
+  const targetCenter =
+    targetEnemy && target.width > 200
+      ? targetEnemy.x + targetEnemy.width / 2 > target.x + target.width / 2
+        ? target.x + 56
+        : target.x + target.width - 56
+      : target.x + target.width / 2;
   const tolerance = profile === "expert" ? 4 : profile === "beginner" ? 18 : 10;
   // Expert steers around overhead Dangerous platforms and patrol enemies when ascending.
   const danger =
@@ -201,11 +215,21 @@ function choosePolicy(
           left: playerCenter > targetCenter + tolerance,
           right: playerCenter < targetCenter - tolerance,
         };
+  const bossOverhead =
+    profile === "expert" &&
+    state.grounded &&
+    state.enemies.some(
+      (e) =>
+        e.y + e.height < state.y &&
+        state.y - (e.y + e.height) < 120 &&
+        state.x + state.width > e.x - 24 &&
+        state.x < e.x + e.width + 24,
+    );
   return [
     {
       ...steer,
-      jumpHeld: true,
-      jumpPressed: state.grounded,
+      jumpHeld: !bossOverhead,
+      jumpPressed: state.grounded && !bossOverhead,
       fastFall: false,
     },
   ];

@@ -18,6 +18,10 @@ const bouncyChance = 0.18;
 // Discrete 60 Hz bouncy apex (~198.3 px) + player height (36 px) ≈ 234.3 px,
 // leaving clearance under a tier +4 platform bottom (4 × 64 - 14 = 242 px).
 export const bouncyClearanceTiers = 4;
+// Because 234.3 px < 4 × 64 = 256 px (21.7 px clearance under the deck top and bossBig feet),
+// keeping the 3 tiers directly below each boss deck Normal-only prevents bouncy launches into
+// bossBig while allowing Bouncy pads on tier % extraLifeIntervalBlocks === 1 (requires interval > 3).
+export const bossApproachClearanceTiers = 3;
 // Margin of one full player width on each side keeps edge bounces clear of hazards/enemies.
 export const bouncyColumnMarginPx = playerBounds.width;
 
@@ -114,19 +118,23 @@ export function pickSafePlatformWidth(
   return Math.round(min + rng() * span);
 }
 
-/** Return true when tierIndex sits within clearanceTiers below a boss arena deck. */
+/**
+ * Return true when tierIndex sits within clearanceTiers below a boss arena deck.
+ * Assumes `arenaInterval > 0` and `tierIndex >= 0`.
+ */
 export function isApproachingBossArena(
   tierIndex: number,
   arenaInterval: number,
   clearanceTiers: number,
 ): boolean {
+  if (arenaInterval <= 0 || tierIndex < 0) return false;
   const dist = arenaInterval - (tierIndex % arenaInterval);
   return dist >= 1 && dist <= clearanceTiers;
 }
 
 /**
  * Roll the safe platform kind for tierIndex, keeping the clearance zone beneath
- * each 100-block boss deck Normal-only so bouncy launches never hit bossBig from below.
+ * each 5-block boss deck Normal-only so bouncy launches never hit bossBig from below.
  */
 export function rollSafePlatformKind(
   tierIndex: number,
@@ -137,14 +145,14 @@ export function rollSafePlatformKind(
   const approaching = isApproachingBossArena(
     tierIndex,
     extraLifeIntervalBlocks,
-    bouncyClearanceTiers,
+    bossApproachClearanceTiers,
   );
   const allowBouncy =
     !approaching && tierIndex >= bouncyUnlockTier && rng() < bouncyChance;
   return allowBouncy ? "bouncy" : "normal";
 }
 
-/** Build a full-width Normal floor (starting base or 100-block extra-life deck) at y. */
+/** Build a full-width Normal floor (starting base or 5-block boss arena deck) at y. */
 export function createFullWidthFloor(id: number, y: number): Platform {
   return {
     id,

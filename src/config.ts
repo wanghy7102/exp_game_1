@@ -8,8 +8,8 @@ export const fixedStepSeconds = 1 / ticksPerSecond;
 /** Vertical distance in pixels representing one scored climbing block. */
 export const blockHeightPx = 64;
 
-/** Vertical interval in blocks between full-width extra-life totem decks. */
-export const extraLifeIntervalBlocks = 100;
+/** Vertical interval in blocks between full-width Boss Arena / Extra-Life Star decks. */
+export const extraLifeIntervalBlocks = 5;
 
 /** Floating Extra-Life Totem pickup dimensions and deck hover clearance in pixels. */
 export const extraLifeBounds = {
@@ -21,7 +21,7 @@ export const extraLifeBounds = {
 /** Post-rescue invulnerability duration in fixed 60 Hz ticks (2.0 s). */
 export const rescueInvulnerabilityTicks = 120;
 
-/** Stage-1 Big Boss stats and split geometry on 100-block arena decks. */
+/** Stage-1 Big Boss stats and split geometry on every 5-block arena deck. */
 export const bossBigConfig = {
   width: 68,
   height: 56,

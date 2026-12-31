@@ -17,7 +17,7 @@ Status: **Approved** (cue synthesis details labeled **Proposed default**). Track
 | `enemyStomped`                   | Punchy pop + harmonic bounce tone                                                                    |
 | `extraLifeCollected`             | Rising golden chime when touching an Extra-Life Totem pickup                                         |
 | `playerRescued`                  | Uplifting rescue sweep when an Extra-Life Totem saves the player                                     |
-| `bossDefeated`                   | Victory chime when clearing a 100-block splitting boss arena                                         |
+| `bossDefeated`                   | Victory chime when clearing a 5-block splitting boss arena                                           |
 | `scoreBestReached`               | Brief subtle chime once per run when passing previous local best (when prior best > 0)               |
 | `playerDied`                     | Short descending defeat tone                                                                         |
 | `screenPaused` / `screenResumed` | Subtle UI tick                                                                                       |

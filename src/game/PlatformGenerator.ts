@@ -19,6 +19,7 @@ import {
   type GeneratedBatch,
 } from "./FixtureLayouts";
 import {
+  bossApproachClearanceTiers,
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
   createBigBoss,
@@ -34,7 +35,11 @@ import {
 } from "./GeneratorIntervals";
 import { createRng } from "./Rng";
 
-export { bouncyClearanceTiers, bouncyColumnMarginPx };
+export {
+  bossApproachClearanceTiers,
+  bouncyClearanceTiers,
+  bouncyColumnMarginPx,
+};
 
 // Derived horizontal jump reach from center is ~198 px at 260 px/s and 64 px climb;
 // capping center-to-center delta at 140 px keeps every tier comfortably reachable.
@@ -48,9 +53,9 @@ const enemyChance = 0.18;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
- * Every 100 blocks spawns a full-width Boss Arena deck that pauses upward
- * generation until the splitting boss wave is defeated, then reveals the star
- * and drops the newly unlocked platforms down from above.
+ * Every `extraLifeIntervalBlocks` (5 blocks) spawns a full-width Boss Arena deck
+ * that pauses upward generation until the splitting boss wave is defeated, then
+ * reveals the star and drops the newly unlocked platforms down from above.
  */
 export class PlatformGenerator {
   private rng = createRng(1);
@@ -208,7 +213,7 @@ export class PlatformGenerator {
     return { platforms, enemies, pickups: [] };
   }
 
-  /** Create a full-width safe Normal deck for a 100-block Boss Arena. */
+  /** Create a full-width safe Normal deck for a boss arena. */
   private createBossDeck(y: number): Platform {
     this.prevCenterX = viewport.width / 2;
     return createFullWidthFloor(this.nextPlatformId++, y);
