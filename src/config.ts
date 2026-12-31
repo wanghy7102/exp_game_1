@@ -75,7 +75,9 @@ export const platformDefaults = {
   bouncyWidth: 88,
   dangerousWidth: 84,
   landingTolerancePx: 8,
-  hazardClearancePx: 36,
+  // 2 × player width (56 px) clears typical coyote walk-offs (~54 px at tick 6 launch;
+  // full-speed tick-6 normal jump ends at +58.3 px horizontally while clearing spike top by 0.33 px).
+  hazardClearancePx: 56,
 } as const;
 
 /** Shared patrol enemy dimensions, speed, and top-stomp tolerance. */

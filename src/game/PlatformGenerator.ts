@@ -19,19 +19,24 @@ import {
   type GeneratedBatch,
 } from "./FixtureLayouts";
 import {
-  bossApproachClearanceTiers,
-  bouncyClearanceTiers,
-  bouncyColumnMarginPx,
   createBigBoss,
   createEnemyOnHost,
   createExtraLifePickup,
   createFullWidthFloor,
   createHazardInSlot,
   createReachableSafePlatform,
+} from "./GeneratorEntities";
+import {
+  bossApproachClearanceTiers,
+  bouncyClearanceTiers,
+  bouncyColumnMarginPx,
+  enemyClearanceTiers,
   findHazardSlots,
+  minEnemyTierSpacing,
   overlapsRecentBouncy,
+  pruneSpans,
   rollSafePlatformKind,
-  type RecentBouncy,
+  type TierSpan,
 } from "./GeneratorIntervals";
 import { createRng } from "./Rng";
 
@@ -41,8 +46,8 @@ export {
   bouncyColumnMarginPx,
 };
 
-// Derived horizontal jump reach from center is ~198 px at 260 px/s and 64 px climb;
-// capping center-to-center delta at 140 px keeps every tier comfortably reachable.
+// Discrete 60 Hz jump reach from center is ~185 px (bouncy) / ~189 px (normal) from rest
+// (~208 px running); capping center-to-center delta at 140 px keeps every tier reachable.
 const minHorizontalStepPx = 48;
 export const maxHorizontalDeltaPx = 140;
 const coinFlipThreshold = 0.5;
@@ -52,10 +57,9 @@ const dangerousChance = 0.28;
 const enemyChance = 0.18;
 
 /**
- * Generate seeded climbing tiers ahead of the rising camera.
- * Every `extraLifeIntervalBlocks` (100 blocks) spawns a full-width Boss Arena deck
- * that pauses upward generation until the splitting boss wave is defeated, then
- * reveals the star and drops the newly unlocked platforms down from above.
+ * Generate seeded climbing tiers ahead of the rising camera with jump-corridor,
+ * ceiling, bouncy, and enemy clearances. Every 100 blocks spawns a full-width Boss
+ * Arena deck that pauses upward generation until its splitting boss wave is cleared.
  */
 export class PlatformGenerator {
   private rng = createRng(1);
@@ -68,7 +72,11 @@ export class PlatformGenerator {
   private cameraTop = 0;
   private fixtureActive = false;
   private activeBossTier: number | null = null;
-  private recentBouncy: RecentBouncy[] = [];
+  private prevSafe: Platform = createFullWidthFloor(0, startBaselineY);
+  private prevPrevSafe?: Platform;
+  private recentBouncy: TierSpan[] = [];
+  private recentEnemies: TierSpan[] = [];
+  private lastEnemyTier = -minEnemyTierSpacing;
 
   /** Subscribe to restart, camera updates, spawn phases, and boss victory. */
   connect(loop: EventLoop<Events>) {
@@ -102,8 +110,11 @@ export class PlatformGenerator {
     this.cameraTop = 0;
     this.fixtureActive = fixture !== undefined;
     this.activeBossTier = fixture === "boss" ? 1 : null;
+    this.prevSafe = createFullWidthFloor(0, startBaselineY);
+    this.prevPrevSafe = undefined;
     this.recentBouncy = [];
-
+    this.recentEnemies = [];
+    this.lastEnemyTier = -minEnemyTierSpacing;
     const initial = this.buildInitialBatch(fixture);
     loop.emit({ type: "platformsReset", platforms: initial.platforms });
     loop.emit({ type: "enemiesReset", enemies: initial.enemies });
@@ -181,7 +192,7 @@ export class PlatformGenerator {
     this.emitBatch(loop, this.createUpcomingTiers(), false);
   }
 
-  /** Generate one climbing tier and advance internal cursors. */
+  /** Generate one climbing tier with fairness spacing for hazards, bouncy pads, and enemies. */
   private generateNextTier(): GeneratedBatch {
     const tierIndex = this.nextTierIndex;
     const isBossDeck =
@@ -197,20 +208,42 @@ export class PlatformGenerator {
       );
       this.activeBossTier = tierIndex;
     } else {
-      const hazard = this.maybeCreateHazard(tierIndex, safe);
-      if (hazard) platforms.push(hazard);
       const enemy = this.maybeCreateEnemy(tierIndex, safe);
-      if (enemy) enemies.push(enemy);
+      if (enemy) {
+        enemies.push(enemy);
+        this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
+        this.lastEnemyTier = tierIndex;
+      }
+      const hazard = this.maybeCreateHazard(
+        tierIndex,
+        safe,
+        enemy !== undefined,
+      );
+      if (hazard) platforms.push(hazard);
     }
+    this.advanceTierHistory(tierIndex, safe);
+    return { platforms, enemies, pickups: [] };
+  }
+
+  /** Record safe/bouncy/enemy history and advance vertical tier cursors. */
+  private advanceTierHistory(tierIndex: number, safe: Platform) {
     if (safe.kind === "bouncy") {
       this.recentBouncy.push({ tierIndex, x: safe.x, width: safe.width });
     }
-    this.recentBouncy = this.recentBouncy.filter(
-      (b) => b.tierIndex > tierIndex - bouncyClearanceTiers,
+    this.recentBouncy = pruneSpans(
+      this.recentBouncy,
+      tierIndex,
+      bouncyClearanceTiers,
     );
+    this.recentEnemies = pruneSpans(
+      this.recentEnemies,
+      tierIndex,
+      enemyClearanceTiers,
+    );
+    this.prevPrevSafe = this.prevSafe;
+    this.prevSafe = safe;
     this.nextTierY -= blockHeightPx;
     this.nextTierIndex++;
-    return { platforms, enemies, pickups: [] };
   }
 
   /** Create a full-width safe Normal deck for a boss arena. */
@@ -254,15 +287,26 @@ export class PlatformGenerator {
     return platform;
   }
 
-  /** Optionally place a Dangerous spike platform clear of safe routes and bouncy columns. */
+  /** Optionally place a Dangerous spike clear of corridors, ceilings, bouncy pads, and enemies. */
   private maybeCreateHazard(
     tierIndex: number,
     safe: Platform,
+    hasEnemy: boolean,
   ): Platform | undefined {
-    if (tierIndex < dangerousUnlockTier || this.rng() >= dangerousChance) {
-      return undefined;
-    }
-    const slots = findHazardSlots(safe, this.recentBouncy, tierIndex);
+    const skip =
+      hasEnemy ||
+      safe.kind !== "normal" ||
+      tierIndex < dangerousUnlockTier ||
+      this.rng() >= dangerousChance;
+    if (skip) return undefined;
+    const slots = findHazardSlots({
+      safe,
+      prevSafe: this.prevSafe,
+      prevPrevSafe: this.prevPrevSafe,
+      pads: this.recentBouncy,
+      enemies: this.recentEnemies,
+      tierIndex,
+    });
     if (slots.length === 0) return undefined;
     const slot = slots[Math.floor(this.rng() * slots.length)];
     return slot
@@ -270,7 +314,7 @@ export class PlatformGenerator {
       : undefined;
   }
 
-  /** Optionally spawn a patrol enemy strictly on a safe Normal host clear of bouncy pads. */
+  /** Optionally spawn a patrol enemy clear of bouncy pads and adjacent enemies. */
   private maybeCreateEnemy(
     tierIndex: number,
     safe: Platform,
@@ -278,6 +322,7 @@ export class PlatformGenerator {
     const blocked =
       tierIndex < enemyUnlockTier ||
       safe.kind !== "normal" ||
+      tierIndex - this.lastEnemyTier < minEnemyTierSpacing ||
       overlapsRecentBouncy(this.recentBouncy, safe.x, safe.width, tierIndex) ||
       this.rng() >= enemyChance;
     if (blocked) return undefined;

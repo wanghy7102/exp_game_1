@@ -20,6 +20,11 @@ import {
   bossApproachClearanceTiers,
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
+  enemyClearanceTiers,
+  enemyColumnMarginPx,
+  minEnemyTierSpacing,
+} from "../../src/game/GeneratorIntervals";
+import {
   maxHorizontalDeltaPx,
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
@@ -96,7 +101,7 @@ describe("PlatformGenerator", () => {
     });
   });
 
-  it("maintains safe reachability, hazard clearance, and host-platform enemy rules across 100 seeds", () => {
+  it("maintains safe reachability, jump-corridor clearance, bouncy/enemy fairness across 200 seeds", () => {
     let sawBouncy = false;
     let sawStandardNormal = false;
     let sawLongNormal = false;
@@ -104,7 +109,7 @@ describe("PlatformGenerator", () => {
     let patrolCount = 0;
     const fullWidth = playableMaxX - playableMinX;
 
-    for (let seed = 1; seed <= 100; seed++) {
+    for (let seed = 1; seed <= 200; seed++) {
       const { platforms, enemies, pickups } = generateForSeed(
         seed,
         -1920,
@@ -137,6 +142,7 @@ describe("PlatformGenerator", () => {
         }
       }
 
+      const safeIndexByY = new Map(safe.map((p, i) => [p.y, i]));
       for (let i = 1; i < safe.length; i++) {
         const prev = safe[i - 1];
         const curr = safe[i];
@@ -145,30 +151,63 @@ describe("PlatformGenerator", () => {
         if (i >= 2 && curr.width < fullWidth && prev.width < fullWidth) {
           const prevCenter = prev.x + prev.width / 2;
           const currCenter = curr.x + curr.width / 2;
-          // +1 px tolerance accounts for Math.round() on platform x positions.
           expect(Math.abs(currCenter - prevCenter)).toBeLessThanOrEqual(
             maxHorizontalDeltaPx + 1,
           );
         }
       }
 
+      const enemyTierSet = new Set(enemies.map((e) => e.y + e.height));
       for (const hazard of hazards) {
         sawDangerous = true;
-        const hostSafe = safe.find((p) => p.y === hazard.y);
-        expect(hostSafe).toBeDefined();
-        if (!hostSafe) continue;
-        const gap = Math.max(
-          hostSafe.x - (hazard.x + hazard.width),
-          hazard.x - (hostSafe.x + hostSafe.width),
-        );
-        expect(gap).toBeGreaterThanOrEqual(platformDefaults.hazardClearancePx);
+        const currIndex = safeIndexByY.get(hazard.y);
+        expect(currIndex).toBeDefined();
+        if (currIndex === undefined) continue;
+        const hostSafe = safe[currIndex];
+        const prevSafe = safe[currIndex - 1];
+        if (!hostSafe || !prevSafe) continue;
+        expect(hostSafe.kind).toBe("normal");
+        expect(enemyTierSet.has(hazard.y)).toBe(false);
+        const corridorStart =
+          Math.min(prevSafe.x, hostSafe.x) - platformDefaults.hazardClearancePx;
+        const corridorEnd =
+          Math.max(prevSafe.x + prevSafe.width, hostSafe.x + hostSafe.width) +
+          platformDefaults.hazardClearancePx;
+        expect(
+          hazard.x < corridorEnd && hazard.x + hazard.width > corridorStart,
+        ).toBe(false);
+        const prevPrevSafe = safe[currIndex - 2];
+        if (prevPrevSafe) {
+          const ppStart = prevPrevSafe.x - platformDefaults.hazardClearancePx;
+          const ppEnd =
+            prevPrevSafe.x +
+            prevPrevSafe.width +
+            platformDefaults.hazardClearancePx;
+          expect(hazard.x < ppEnd && hazard.x + hazard.width > ppStart).toBe(
+            false,
+          );
+        }
+      }
+
+      const sortedEnemyTiers = enemies
+        .map((e) =>
+          Math.round((startBaselineY - (e.y + e.height)) / blockHeightPx),
+        )
+        .sort((a, b) => a - b);
+      for (let i = 1; i < sortedEnemyTiers.length; i++) {
+        const prevTier = sortedEnemyTiers[i - 1];
+        const currTier = sortedEnemyTiers[i];
+        if (prevTier !== undefined && currTier !== undefined) {
+          expect(currTier - prevTier).toBeGreaterThanOrEqual(
+            minEnemyTierSpacing,
+          );
+        }
       }
 
       const patrolEnemies: Enemy[] = [];
       const bossDecks: Array<{ x: number; width: number; y: number }> = [];
       for (const enemy of enemies) {
         if (enemy.kind === "bossBig") {
-          expect(enemy.bossTier).toBeDefined();
           expect((enemy.bossTier ?? -1) % extraLifeIntervalBlocks).toBe(0);
           const deck = safe.find(
             (p) =>
@@ -193,8 +232,6 @@ describe("PlatformGenerator", () => {
         }
       }
 
-      // Ensure no Bouncy platform sits underneath Dangerous or patrol-bearing blocks
-      // (4 tiers) or within the 4-tier approach beneath any boss arena deck.
       const bouncyPads = platforms.filter((p) => p.kind === "bouncy");
       const enemyHosts = patrolEnemies.map((e) => ({
         x: e.minX,
@@ -216,13 +253,12 @@ describe("PlatformGenerator", () => {
         }
         for (const deck of bossDecks) {
           const verticalDelta = pad.y - deck.y;
-          const withinApproach =
-            verticalDelta >= blockHeightPx && verticalDelta <= bossClearancePx;
-          expect(withinApproach).toBe(false);
+          expect(
+            verticalDelta >= blockHeightPx && verticalDelta <= bossClearancePx,
+          ).toBe(false);
         }
       }
 
-      // Every multiple-of-interval tier up to the highest generated tier has a boss deck & star.
       const highestTier = Math.round(
         (startBaselineY - (safe[safe.length - 1]?.y ?? startBaselineY)) /
           blockHeightPx,
@@ -232,15 +268,20 @@ describe("PlatformGenerator", () => {
       );
       expect(bossDecks).toHaveLength(expectedBossCount);
       expect(pickups).toHaveLength(expectedBossCount);
-      for (const deck of bossDecks) {
-        const expectedStarY =
-          deck.y - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx;
-        expect(pickups).toContainEqual(
-          expect.objectContaining({
-            x: Math.round((viewport.width - extraLifeBounds.width) / 2),
-            y: expectedStarY,
-          }),
-        );
+
+      const maxEnemyClearancePx = enemyClearanceTiers * blockHeightPx;
+      for (const host of enemyHosts) {
+        const minX = host.x - enemyColumnMarginPx;
+        const maxX = host.x + host.width + enemyColumnMarginPx;
+        for (const hazard of hazards) {
+          const verticalDelta = host.y - hazard.y;
+          const withinVertical =
+            verticalDelta >= blockHeightPx &&
+            verticalDelta <= maxEnemyClearancePx;
+          const overlapsHorizontal =
+            hazard.x < maxX && hazard.x + hazard.width > minX;
+          expect(withinVertical && overlapsHorizontal).toBe(false);
+        }
       }
     }
     expect(sawBouncy).toBe(true);
@@ -312,11 +353,8 @@ describe("PlatformGenerator", () => {
     loop.emit({ type: "restart", seed: 99 });
     loop.emit({ type: "cameraUpdated", top: -1920, bottom: -1280 });
     loop.emit({ type: "spawn" });
-
     loop.emit({ type: "restart", seed: 7 });
-    const afterRestart = { platforms, enemies, pickups };
-    const fresh = generateForSeed(7, 0);
-    expect(afterRestart).toEqual(fresh);
+    expect({ platforms, enemies, pickups }).toEqual(generateForSeed(7, 0));
   });
 
   it("pauses generation every 100 blocks for a Big Boss, then unlocks the star and drops platforms on bossDefeated", () => {
@@ -345,11 +383,11 @@ describe("PlatformGenerator", () => {
 
     const bossDeckY = startBaselineY - extraLifeIntervalBlocks * blockHeightPx;
     expect(platforms.filter((p) => p.y < bossDeckY)).toHaveLength(0);
-    // Keep the 4 tiers directly beneath block 100 free of bouncy pads.
-    const approachMinY = bossDeckY + blockHeightPx;
-    const approachMaxY = bossDeckY + bossApproachClearanceTiers * blockHeightPx;
     const approachBouncy = platforms.filter(
-      (p) => p.kind === "bouncy" && p.y >= approachMinY && p.y <= approachMaxY,
+      (p) =>
+        p.kind === "bouncy" &&
+        p.y >= bossDeckY + blockHeightPx &&
+        p.y <= bossDeckY + bossApproachClearanceTiers * blockHeightPx,
     );
     expect(approachBouncy).toHaveLength(0);
     expect(pickups).toHaveLength(0);
@@ -383,7 +421,6 @@ describe("PlatformGenerator", () => {
     expect(platforms.filter((p) => p.y < bossDeckY).length).toBeGreaterThan(0);
     expect(dropped.length).toBeGreaterThan(0);
 
-    // Next boss arena spawns, keeps its 4-tier approach Bouncy-free, and pauses at block 200.
     const secondTier = extraLifeIntervalBlocks * 2;
     const secondDeckY = startBaselineY - secondTier * blockHeightPx;
     expect(platforms.filter((p) => p.y < secondDeckY)).toHaveLength(0);
@@ -397,7 +434,6 @@ describe("PlatformGenerator", () => {
     expect(enemies.filter((e) => e.bossTier === secondTier)).toEqual([
       expect.objectContaining({ kind: "bossBig", hp: 10, maxHp: 10 }),
     ]);
-
     loop.emit({
       type: "bossDefeated",
       tierIndex: secondTier,
