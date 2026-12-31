@@ -46,15 +46,16 @@ All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: p
 The seeded `PlatformGenerator` must guarantee **zero softlocks** on every generated vertical tier:
 
 1. Every climbing tier within the maximum normal vertical jump step contains at least one reachable safe platform (**Normal** or **Bouncy**) within the horizontal reach envelope of the preceding safe platform(s).
-2. **Dangerous** platforms never occupy the sole reachable path and are generated only beside or offset from a verified safe route.
-3. Initial spawn area (first several tiers) spawns only **Normal** platforms so the player always begins safely with clear visual affordance.
-4. **Bouncy upward clearance:** **Bouncy** platforms never sit underneath **Dangerous** spike platforms or enemy-bearing **Normal** platforms within `4` vertical tiers (`256 px`, covering the full bouncy launch apex plus player height) with a horizontal margin of `playerBounds.width` (`28 px`) on each side of the pad.
+2. **Jump-corridor & ceiling clearance:** **Dangerous** platforms never occupy the sole reachable path, never spawn on **Bouncy** or enemy tiers, and maintain `hazardClearancePx = 56 px` (`2 × playerBounds.width`) outside both the entire jump corridor `[min(prevSafe.x, safe.x), max(prevSafe.right, safe.right)]` and `prevPrevSafe` (`tierIndex - 2`), preventing ceiling spikes over launch ledges (full-hold normal jump head apex is `158.8 px` > `114 px` tier `+2` bottom) and tight coyote-walk-off traps.
+3. Tier `1` always spawns a **Normal** platform (and tiers `1–2` contain zero **Dangerous** spikes) so the player begins safely with clear visual affordance.
+4. **Bouncy upward clearance:** **Bouncy** platforms never sit underneath **Dangerous** spike platforms or enemy-bearing **Normal** platforms within `4` vertical tiers (`256 px`, covering the full bouncy launch apex plus player height) with a horizontal margin of `2 × playerBounds.width` (`56 px`) on each side of the pad.
+5. **Enemy upward & vertical clearance:** **Dangerous** spike platforms never spawn within `2` vertical tiers (`128 px`, covering stomp-bounce and normal jump head apex) above an enemy host within `2 × playerBounds.width` (`56 px`) horizontally. Enemy tiers are separated by at least `2` tiers (at least one enemy-free tier between them).
 
 ## Patrol enemies
 
 - **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls.
 - **Stomp (defeat enemy + bounce):** If the player overlaps a regular patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
-- **Rare helmeted enemy (`EnemyKind: "helmet"`):** Spawns starting at tier `10` with **Proposed default** `25%` share of enemy spawns. Visually wears a metallic steel helmet with a red top crest. A regular (non-fast-fall) stomp is **fatal**; the player must hold fast-fall (`S`/`ArrowDown`) while descending onto its top stomp zone to break through and defeat it (side/bottom hits remain fatal, and spikes still override any stomp).
+- **Rare helmeted enemy (`EnemyKind: "helmet"`):** Spawns starting at tier `10` exclusively on **long Normal ledges** (`144–192 px`) with **Proposed default** `35%` share of long enemy hosts (keeping safe landing room beside the enemy). Visually wears a metallic steel helmet with a red top crest. A regular (non-fast-fall) stomp is **fatal**; the player must hold fast-fall (`S`/`ArrowDown`) while descending onto its top stomp zone to break through and defeat it (side/bottom hits remain fatal, and spikes still override any stomp).
 - **Side / bottom contact (fatal):** Any other overlap triggers instant 1-hit defeat (`playerDied`).
 
 ## Peak-following upward camera

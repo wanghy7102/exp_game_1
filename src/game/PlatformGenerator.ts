@@ -2,10 +2,7 @@ import {
   blockHeightPx,
   cameraConfig,
   checkpointIntervalBlocks,
-  enemyBounds,
   platformDefaults,
-  playableMaxX,
-  playableMinX,
   startBaselineY,
   viewport,
 } from "../config";
@@ -20,19 +17,21 @@ import type {
 import { createFixtureBatch, type GeneratedBatch } from "./FixtureLayouts";
 import {
   bouncyClearanceTiers,
-  bouncyColumnMarginPx,
+  createEnemyOnHost,
   createFullWidthFloor,
+  createHazardInSlot,
+  createReachableSafePlatform,
+  enemyClearanceTiers,
   findHazardSlots,
+  minEnemyTierSpacing,
   overlapsRecentBouncy,
-  pickSafePlatformWidth,
-  type RecentBouncy,
+  pruneSpans,
+  type TierSpan,
 } from "./GeneratorIntervals";
 import { createRng } from "./Rng";
 
-export { bouncyClearanceTiers, bouncyColumnMarginPx };
-
-// Derived horizontal jump reach from center is ~198 px at 260 px/s and 64 px climb;
-// capping center-to-center delta at 140 px keeps every tier comfortably reachable.
+// Discrete 60 Hz jump reach from center is ~185 px (bouncy) / ~189 px (normal) from rest
+// (~208 px running); capping center-to-center delta at 140 px keeps every tier reachable.
 const minHorizontalStepPx = 48;
 export const maxHorizontalDeltaPx = 140;
 const coinFlipThreshold = 0.5;
@@ -43,12 +42,12 @@ const bouncyChance = 0.18;
 const dangerousChance = 0.28;
 const enemyChance = 0.18;
 const helmetEnemyUnlockTier = 10;
-const helmetEnemyChance = 0.25;
+const helmetEnemyChance = 0.35;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
- * Every tier guarantees a reachable safe platform (Normal, Bouncy, or full-width
- * Checkpoint every 100 blocks), with Bouncy pads never beneath hazards or enemies.
+ * Guarantees a reachable safe route (Normal, Bouncy, or full-width Checkpoint
+ * every 100 blocks) with jump-corridor, ceiling, bouncy, and enemy clearances.
  */
 export class PlatformGenerator {
   private rng = createRng(1);
@@ -59,7 +58,15 @@ export class PlatformGenerator {
   private prevCenterX = viewport.width / 2;
   private cameraTop = 0;
   private fixtureActive = false;
-  private recentBouncy: RecentBouncy[] = [];
+  private prevSafe: Platform = createFullWidthFloor(
+    0,
+    startBaselineY,
+    "normal",
+  );
+  private prevPrevSafe?: Platform;
+  private recentBouncy: TierSpan[] = [];
+  private recentEnemies: TierSpan[] = [];
+  private lastEnemyTier = -minEnemyTierSpacing;
 
   /** Subscribe to restart, camera updates, and spawn phases. */
   connect(loop: EventLoop<Events>) {
@@ -74,7 +81,7 @@ export class PlatformGenerator {
     ]);
   }
 
-  /** Re-seed the generator and emit the starting floor (or checkpoint floor) plus upcoming tiers. */
+  /** Re-seed the generator and emit the starting floor (or checkpoint/fixture) plus upcoming tiers. */
   private reset(
     loop: EventLoop<Events>,
     seed: number,
@@ -89,8 +96,22 @@ export class PlatformGenerator {
     this.prevCenterX = viewport.width / 2;
     this.cameraTop = 0;
     this.fixtureActive = fixture !== undefined;
+    this.prevSafe = createFullWidthFloor(0, startBaselineY, "normal");
+    this.prevPrevSafe = undefined;
     this.recentBouncy = [];
+    this.recentEnemies = [];
+    this.lastEnemyTier = -minEnemyTierSpacing;
 
+    const initial = this.buildInitialBatch(fixture, startBlock);
+    loop.emit({ type: "platformsReset", platforms: initial.platforms });
+    loop.emit({ type: "enemiesReset", enemies: initial.enemies });
+  }
+
+  /** Build either the gated browser-test fixture or the seeded starting/checkpoint batch. */
+  private buildInitialBatch(
+    fixture: FixtureMode | undefined,
+    startBlock: number,
+  ): GeneratedBatch {
     if (fixture) {
       const batch = createFixtureBatch(
         fixture,
@@ -98,42 +119,34 @@ export class PlatformGenerator {
         this.nextPlatformId++,
         this.nextEnemyId++,
       );
-      loop.emit({
-        type: "platformsReset",
-        platforms: [
-          createFullWidthFloor(this.nextPlatformId++, startBaselineY, "normal"),
-          ...batch.platforms,
-        ],
-      });
-      loop.emit({ type: "enemiesReset", enemies: batch.enemies });
-      return;
+      const base = createFullWidthFloor(
+        this.nextPlatformId++,
+        startBaselineY,
+        "normal",
+      );
+      return { platforms: [base, ...batch.platforms], enemies: batch.enemies };
     }
-
     const floor = this.advanceToStartBlock(startBlock);
     const batch = this.createUpcomingTiers();
-    loop.emit({
-      type: "platformsReset",
-      platforms: [floor, ...batch.platforms],
-    });
-    loop.emit({ type: "enemiesReset", enemies: batch.enemies });
+    return { platforms: [floor, ...batch.platforms], enemies: batch.enemies };
   }
 
-  /** Deterministically fast-forward PRNG and recentBouncy to startBlock, returning its floor. */
+  /** Deterministically fast-forward PRNG and fairness history to startBlock. */
   private advanceToStartBlock(startBlock: number): Platform {
-    if (startBlock <= 0)
+    if (startBlock <= 0) {
       return createFullWidthFloor(
         this.nextPlatformId++,
         startBaselineY,
         "normal",
       );
+    }
     // Reserve id 0 for the base floor so platform IDs match a continuous run from block 0.
     this.nextPlatformId = 1;
     let startFloor: Platform | undefined;
     while (this.nextTierIndex <= startBlock) {
       const batch = this.generateNextTier();
-      if (this.nextTierIndex - 1 === startBlock) {
+      if (this.nextTierIndex - 1 === startBlock)
         startFloor = batch.platforms[0];
-      }
     }
     this.cameraTop = -startBlock * blockHeightPx;
     return (
@@ -158,22 +171,35 @@ export class PlatformGenerator {
     }
   }
 
-  /** Generate one climbing tier and advance internal cursors. */
+  /** Generate one climbing tier with fairness spacing for hazards, bouncy pads, and enemies. */
   private generateNextTier(): GeneratedBatch {
     const tierIndex = this.nextTierIndex;
     const safe = this.createSafePlatform(tierIndex, this.nextTierY);
     const platforms: Platform[] = [safe];
     const enemies: Enemy[] = [];
-    const hazard = this.maybeCreateHazard(tierIndex, safe);
-    if (hazard) platforms.push(hazard);
     const enemy = this.maybeCreateEnemy(tierIndex, safe);
-    if (enemy) enemies.push(enemy);
+    if (enemy) {
+      enemies.push(enemy);
+      this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
+      this.lastEnemyTier = tierIndex;
+    }
+    const hazard = this.maybeCreateHazard(tierIndex, safe, enemy !== undefined);
+    if (hazard) platforms.push(hazard);
     if (safe.kind === "bouncy") {
       this.recentBouncy.push({ tierIndex, x: safe.x, width: safe.width });
     }
-    this.recentBouncy = this.recentBouncy.filter(
-      (b) => b.tierIndex > tierIndex - bouncyClearanceTiers,
+    this.recentBouncy = pruneSpans(
+      this.recentBouncy,
+      tierIndex,
+      bouncyClearanceTiers,
     );
+    this.recentEnemies = pruneSpans(
+      this.recentEnemies,
+      tierIndex,
+      enemyClearanceTiers,
+    );
+    this.prevPrevSafe = this.prevSafe;
+    this.prevSafe = safe;
     this.nextTierY -= blockHeightPx;
     this.nextTierIndex++;
     return { platforms, enemies };
@@ -199,97 +225,69 @@ export class PlatformGenerator {
       return createFullWidthFloor(this.nextPlatformId++, y, "checkpoint");
     }
     const bouncy = tierIndex >= bouncyUnlockTier && this.rng() < bouncyChance;
-    const kind = bouncy ? "bouncy" : "normal";
-    const width = pickSafePlatformWidth(kind, this.rng);
-    const halfWidth = width / 2;
-    const minCenterX = playableMinX + halfWidth;
-    const maxCenterX = playableMaxX - halfWidth;
-    const direction = this.chooseDirection(minCenterX, maxCenterX);
-    const span = maxHorizontalDeltaPx - minHorizontalStepPx;
-    const step = minHorizontalStepPx + this.rng() * span;
-    const centerX = Math.max(
-      minCenterX,
-      Math.min(maxCenterX, this.prevCenterX + direction * step),
+    const { platform, centerX } = createReachableSafePlatform(
+      this.nextPlatformId++,
+      y,
+      bouncy ? "bouncy" : "normal",
+      this.prevCenterX,
+      minHorizontalStepPx,
+      maxHorizontalDeltaPx,
+      this.rng,
     );
     this.prevCenterX = centerX;
-    return {
-      id: this.nextPlatformId++,
-      x: Math.round(centerX - halfWidth),
-      y,
-      width,
-      height: platformDefaults.height,
-      kind,
-    };
+    return platform;
   }
 
-  /** Optionally place a Dangerous spike platform clear of safe routes and bouncy columns. */
+  /** Optionally place a Dangerous spike clear of corridors, ceilings, bouncy pads, and enemies. */
   private maybeCreateHazard(
     tierIndex: number,
     safe: Platform,
+    hasEnemy: boolean,
   ): Platform | undefined {
-    if (
-      safe.kind === "checkpoint" ||
+    const skip =
+      hasEnemy ||
+      safe.kind !== "normal" ||
       tierIndex < dangerousUnlockTier ||
-      this.rng() >= dangerousChance
-    ) {
-      return undefined;
-    }
-    const width = platformDefaults.dangerousWidth;
-    const slots = findHazardSlots(safe, this.recentBouncy, tierIndex);
+      this.rng() >= dangerousChance;
+    if (skip) return undefined;
+    const slots = findHazardSlots({
+      safe,
+      prevSafe: this.prevSafe,
+      prevPrevSafe: this.prevPrevSafe,
+      pads: this.recentBouncy,
+      enemies: this.recentEnemies,
+      tierIndex,
+    });
     if (slots.length === 0) return undefined;
     const slot = slots[Math.floor(this.rng() * slots.length)];
     if (!slot) return undefined;
-    const x = Math.round(
-      slot.start + this.rng() * (slot.end - slot.start - width),
-    );
-    return {
-      id: this.nextPlatformId++,
-      x,
-      y: safe.y,
-      width,
-      height: platformDefaults.height,
-      kind: "dangerous",
-    };
+    return createHazardInSlot(this.nextPlatformId++, safe.y, slot, this.rng);
   }
 
-  /** Optionally spawn a patrol enemy strictly on a safe Normal host clear of bouncy pads. */
+  /** Optionally spawn a patrol or wide-ledge helmet enemy clear of bouncy pads and adjacent enemies. */
   private maybeCreateEnemy(
     tierIndex: number,
     safe: Platform,
   ): Enemy | undefined {
-    if (
+    const blocked =
       tierIndex < enemyUnlockTier ||
       safe.kind !== "normal" ||
+      tierIndex - this.lastEnemyTier < minEnemyTierSpacing ||
       overlapsRecentBouncy(this.recentBouncy, safe.x, safe.width, tierIndex) ||
-      this.rng() >= enemyChance
-    ) {
-      return undefined;
-    }
-    const minX = safe.x;
-    const maxX = safe.x + safe.width;
-    const spawnSpan = Math.max(0, maxX - minX - enemyBounds.width);
+      this.rng() >= enemyChance;
+    if (blocked) return undefined;
     const direction = this.rng() < coinFlipThreshold ? -1 : 1;
+    const canBeHelmet =
+      tierIndex >= helmetEnemyUnlockTier &&
+      safe.width >= platformDefaults.longNormalMinWidth;
     const kind: EnemyKind =
-      tierIndex >= helmetEnemyUnlockTier && this.rng() < helmetEnemyChance
-        ? "helmet"
-        : "patrol";
-    return {
-      id: this.nextEnemyId++,
-      x: Math.round(minX + this.rng() * spawnSpan),
-      y: safe.y - enemyBounds.height,
-      width: enemyBounds.width,
-      height: enemyBounds.height,
-      vx: direction * enemyBounds.speedPxPerSec,
-      minX,
-      maxX,
+      canBeHelmet && this.rng() < helmetEnemyChance ? "helmet" : "patrol";
+    return createEnemyOnHost(
+      this.nextEnemyId++,
+      safe,
       kind,
-    };
-  }
-
-  /** Choose left or right step direction without pinning against either tower wall. */
-  private chooseDirection(minCenterX: number, maxCenterX: number): -1 | 1 {
-    if (this.prevCenterX - minHorizontalStepPx < minCenterX) return 1;
-    if (this.prevCenterX + minHorizontalStepPx > maxCenterX) return -1;
-    return this.rng() < coinFlipThreshold ? -1 : 1;
+      direction,
+      this.rng,
+    );
   }
 }

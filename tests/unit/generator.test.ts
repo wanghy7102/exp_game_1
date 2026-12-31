@@ -13,6 +13,11 @@ import type { Enemy, Events, Platform } from "../../src/events/types";
 import {
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
+  enemyClearanceTiers,
+  enemyColumnMarginPx,
+  minEnemyTierSpacing,
+} from "../../src/game/GeneratorIntervals";
+import {
   maxHorizontalDeltaPx,
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
@@ -59,7 +64,7 @@ describe("PlatformGenerator", () => {
     });
   });
 
-  it("maintains safe reachability, hazard clearance, and host-platform enemy rules across 100 seeds", () => {
+  it("maintains safe reachability, jump-corridor clearance, bouncy/enemy fairness across 200 seeds", () => {
     let sawBouncy = false;
     let sawStandardNormal = false;
     let sawLongNormal = false;
@@ -68,7 +73,7 @@ describe("PlatformGenerator", () => {
     let patrolCount = 0;
     let helmetCount = 0;
 
-    for (let seed = 1; seed <= 100; seed++) {
+    for (let seed = 1; seed <= 200; seed++) {
       const { platforms, enemies } = generateForSeed(seed);
       const safe = platforms
         .filter((p) => p.kind !== "dangerous")
@@ -91,6 +96,12 @@ describe("PlatformGenerator", () => {
         }
       }
 
+      const safeIndexByY = new Map<number, number>();
+      for (let i = 0; i < safe.length; i++) {
+        const current = safe[i];
+        if (current) safeIndexByY.set(current.y, i);
+      }
+
       for (let i = 1; i < safe.length; i++) {
         const prev = safe[i - 1];
         const curr = safe[i];
@@ -110,29 +121,62 @@ describe("PlatformGenerator", () => {
         }
       }
 
+      const enemyTierSet = new Set(enemies.map((e) => e.y + e.height));
       for (const hazard of hazards) {
         sawDangerous = true;
-        const hostSafe = safe.find((p) => p.y === hazard.y);
+        const currIndex = safeIndexByY.get(hazard.y);
+        expect(currIndex).toBeDefined();
+        if (currIndex === undefined) continue;
+        const hostSafe = safe[currIndex];
+        const prevSafe = safe[currIndex - 1];
         expect(hostSafe).toBeDefined();
-        if (!hostSafe) continue;
-        const gap = Math.max(
-          hostSafe.x - (hazard.x + hazard.width),
-          hazard.x - (hostSafe.x + hostSafe.width),
-        );
-        expect(gap).toBeGreaterThanOrEqual(platformDefaults.hazardClearancePx);
+        expect(prevSafe).toBeDefined();
+        if (!hostSafe || !prevSafe) continue;
+
+        // No spikes on bouncy tiers, checkpoint tiers, or enemy tiers.
+        expect(hostSafe.kind).toBe("normal");
+        expect(enemyTierSet.has(hazard.y)).toBe(false);
+
+        // No spikes overlapping the launch ledge, jump corridor [prevSafe, hostSafe], or prevPrevSafe (tier - 2).
+        const corridorStart =
+          Math.min(prevSafe.x, hostSafe.x) - platformDefaults.hazardClearancePx;
+        const corridorEnd =
+          Math.max(prevSafe.x + prevSafe.width, hostSafe.x + hostSafe.width) +
+          platformDefaults.hazardClearancePx;
+        const overlapsCorridor =
+          hazard.x < corridorEnd && hazard.x + hazard.width > corridorStart;
+        expect(overlapsCorridor).toBe(false);
+
+        const prevPrevSafe = safe[currIndex - 2];
+        if (prevPrevSafe) {
+          const ppStart = prevPrevSafe.x - platformDefaults.hazardClearancePx;
+          const ppEnd =
+            prevPrevSafe.x +
+            prevPrevSafe.width +
+            platformDefaults.hazardClearancePx;
+          expect(hazard.x < ppEnd && hazard.x + hazard.width > ppStart).toBe(
+            false,
+          );
+        }
+      }
+
+      const sortedEnemyTiers = enemies
+        .map((e) =>
+          Math.round((startBaselineY - (e.y + e.height)) / blockHeightPx),
+        )
+        .sort((a, b) => a - b);
+      for (let i = 1; i < sortedEnemyTiers.length; i++) {
+        const prevTier = sortedEnemyTiers[i - 1];
+        const currTier = sortedEnemyTiers[i];
+        if (prevTier !== undefined && currTier !== undefined) {
+          expect(currTier - prevTier).toBeGreaterThanOrEqual(
+            minEnemyTierSpacing,
+          );
+        }
       }
 
       for (const enemy of enemies) {
         sawEnemy = true;
-        if (enemy.kind === "helmet") {
-          helmetCount++;
-          const tier = Math.round(
-            (startBaselineY - (enemy.y + enemy.height)) / blockHeightPx,
-          );
-          expect(tier).toBeGreaterThanOrEqual(10);
-        } else {
-          patrolCount++;
-        }
         const host = safe.find(
           (p) =>
             p.kind === "normal" &&
@@ -141,6 +185,21 @@ describe("PlatformGenerator", () => {
             enemy.maxX === p.x + p.width,
         );
         expect(host).toBeDefined();
+        expect(enemy.vx).not.toBe(0);
+        expect(enemy.x).toBeGreaterThanOrEqual(enemy.minX);
+        expect(enemy.x + enemy.width).toBeLessThanOrEqual(enemy.maxX);
+        if (enemy.kind === "helmet") {
+          helmetCount++;
+          const tier = Math.round(
+            (startBaselineY - (enemy.y + enemy.height)) / blockHeightPx,
+          );
+          expect(tier).toBeGreaterThanOrEqual(10);
+          expect(host?.width ?? 0).toBeGreaterThanOrEqual(
+            platformDefaults.longNormalMinWidth,
+          );
+        } else {
+          patrolCount++;
+        }
       }
 
       // Ensure no Bouncy platform sits underneath Dangerous or enemy-bearing blocks.
@@ -160,6 +219,22 @@ describe("PlatformGenerator", () => {
             verticalDelta >= blockHeightPx && verticalDelta <= maxClearancePx;
           const overlapsHorizontal =
             obstacle.x < maxX && obstacle.x + obstacle.width > minX;
+          expect(withinVertical && overlapsHorizontal).toBe(false);
+        }
+      }
+
+      // Ensure no Dangerous spikes sit directly above enemy hosts within stomp/jump apex.
+      const maxEnemyClearancePx = enemyClearanceTiers * blockHeightPx;
+      for (const host of enemyHosts) {
+        const minX = host.x - enemyColumnMarginPx;
+        const maxX = host.x + host.width + enemyColumnMarginPx;
+        for (const hazard of hazards) {
+          const verticalDelta = host.y - hazard.y;
+          const withinVertical =
+            verticalDelta >= blockHeightPx &&
+            verticalDelta <= maxEnemyClearancePx;
+          const overlapsHorizontal =
+            hazard.x < maxX && hazard.x + hazard.width > minX;
           expect(withinVertical && overlapsHorizontal).toBe(false);
         }
       }
@@ -232,12 +307,63 @@ describe("PlatformGenerator", () => {
       expect(enemies.filter((e) => e.y + e.height === y)).toHaveLength(0);
     }
 
-    // Restarting at block 100 preserves the exact platforms above block 100.
+    // Verify fairness clearances hold across checkpoint transitions (tiers 95..105).
+    for (let seed = 1; seed <= 20; seed++) {
+      const cpTop = -105 * blockHeightPx;
+      const { platforms, enemies } = generateForSeed(seed, cpTop);
+      const safe = platforms
+        .filter((p) => p.kind !== "dangerous")
+        .sort((a, b) => b.y - a.y);
+      const hazards = platforms.filter((p) => p.kind === "dangerous");
+      const safeIndexByY = new Map(safe.map((p, i) => [p.y, i]));
+      for (const hazard of hazards) {
+        const idx = safeIndexByY.get(hazard.y);
+        if (idx === undefined) continue;
+        const prev = safe[idx - 1];
+        const curr = safe[idx];
+        if (!prev || !curr) continue;
+        const pp = safe[idx - 2];
+        const cStart =
+          Math.min(prev.x, curr.x) - platformDefaults.hazardClearancePx;
+        const cEnd =
+          Math.max(prev.x + prev.width, curr.x + curr.width) +
+          platformDefaults.hazardClearancePx;
+        expect(hazard.x < cEnd && hazard.x + hazard.width > cStart).toBe(false);
+        if (pp) {
+          const ppStart = pp.x - platformDefaults.hazardClearancePx;
+          const ppEnd = pp.x + pp.width + platformDefaults.hazardClearancePx;
+          expect(hazard.x < ppEnd && hazard.x + hazard.width > ppStart).toBe(
+            false,
+          );
+        }
+      }
+      for (const pad of platforms.filter((p) => p.kind === "bouncy")) {
+        for (const host of enemies.map((e) => ({
+          x: e.minX,
+          width: e.maxX - e.minX,
+          y: e.y + e.height,
+        }))) {
+          const dy = pad.y - host.y;
+          const inY =
+            dy >= blockHeightPx && dy <= bouncyClearanceTiers * blockHeightPx;
+          const inX =
+            host.x < pad.x + pad.width + bouncyColumnMarginPx &&
+            host.x + host.width > pad.x - bouncyColumnMarginPx;
+          expect(inY && inX).toBe(false);
+        }
+      }
+    }
+
+    // Restarting at block 100 preserves the exact platforms and enemies above block 100.
     const loop = new EventLoop<Events>();
     new PlatformGenerator().connect(loop);
     let respawnPlatforms: Platform[] = [];
+    let respawnEnemies: Enemy[] = [];
     loop.on("platformsReset", (e) => {
       respawnPlatforms = [...e.platforms];
+    });
+    loop.on("enemiesReset", (e) => {
+      respawnEnemies = [...e.enemies];
     });
     loop.emit({
       type: "restart",
@@ -254,10 +380,9 @@ describe("PlatformGenerator", () => {
         kind: "checkpoint",
       }),
     );
+    const minY = respawnPlatforms.at(-1)?.y ?? 0;
     const fullAbove = platforms
-      .filter(
-        (p) => p.y <= checkpointY && p.y >= (respawnPlatforms.at(-1)?.y ?? 0),
-      )
+      .filter((p) => p.y <= checkpointY && p.y >= minY)
       .map(({ x, y, width, kind }) => ({ x, y, width, kind }));
     const respawnAbove = respawnPlatforms.map(({ x, y, width, kind }) => ({
       x,
@@ -266,5 +391,19 @@ describe("PlatformGenerator", () => {
       kind,
     }));
     expect(respawnAbove).toEqual(fullAbove);
+    const fullEnemiesAbove = enemies
+      .filter((e) => e.y + e.height <= checkpointY && e.y + e.height >= minY)
+      .map(({ x, y, vx, minX, maxX, kind }) => ({
+        x,
+        y,
+        vx,
+        minX,
+        maxX,
+        kind,
+      }));
+    const respawnEnemiesMapped = respawnEnemies.map(
+      ({ x, y, vx, minX, maxX, kind }) => ({ x, y, vx, minX, maxX, kind }),
+    );
+    expect(respawnEnemiesMapped).toEqual(fullEnemiesAbove);
   });
 });
