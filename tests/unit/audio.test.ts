@@ -10,6 +10,10 @@ import {
   synthesizeAmbientLoop,
   synthesizeTone,
 } from "../../src/audio/SynthCues";
+import {
+  createWebAudioBank,
+  type AudioContextCtor,
+} from "../../src/audio/WebAudioBank";
 import { EventLoop } from "../../src/events/EventLoop";
 import type { Events } from "../../src/events/types";
 
@@ -35,7 +39,9 @@ function createAudioHarness(initialMuted = false, best = 2) {
     land: makeMockMedia(),
     stomp: makeMockMedia(),
     best: makeMockMedia(),
-    checkpoint: makeMockMedia(),
+    extraLife: makeMockMedia(),
+    rescue: makeMockMedia(),
+    bossClear: makeMockMedia(),
     die: makeMockMedia(),
     ui: makeMockMedia(),
   };
@@ -118,8 +124,26 @@ describe("SynthCues & SoundEffects", () => {
     h.loop.emit({ type: "enemyStomped", enemyId: 1, enemyTop: 300 });
     expect(h.cues.stomp.play).toHaveBeenCalledTimes(1);
 
-    h.loop.emit({ type: "checkpointReached", block: 100, y: -5840 });
-    expect(h.cues.checkpoint.play).toHaveBeenCalledTimes(1);
+    h.loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 1,
+      x: 100,
+      y: -5840,
+      lives: 1,
+    });
+    expect(h.cues.extraLife.play).toHaveBeenCalledTimes(1);
+
+    h.loop.emit({
+      type: "playerRescued",
+      x: 100,
+      y: 400,
+      reason: "spike",
+      livesRemaining: 0,
+    });
+    expect(h.cues.rescue.play).toHaveBeenCalledTimes(1);
+
+    h.loop.emit({ type: "bossDefeated", tierIndex: 100, y: -5840 });
+    expect(h.cues.bossClear.play).toHaveBeenCalledTimes(1);
 
     h.dispose();
   });
@@ -167,5 +191,265 @@ describe("SynthCues & SoundEffects", () => {
     h.advance(100);
     h.loop.emit({ type: "playerDied", reason: "fall" });
     expect(h.cues.die.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("WebAudioBank", () => {
+  /** Create a controllable mock AudioContext constructor for unit tests. */
+  function createMockAudioContextFactory() {
+    type MockSource = {
+      buffer: AudioBuffer | null;
+      loop: boolean;
+      onended: (() => void) | null;
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    const contexts: {
+      state: AudioContextState | "interrupted";
+      currentTime: number;
+      sources: MockSource[];
+      resume: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }[] = [];
+
+    const MockAudioContext = function MockAudioContext(this: unknown) {
+      const ctx = {
+        state: "suspended" as AudioContextState | "interrupted",
+        currentTime: 0,
+        destination: {},
+        sources: [] as MockSource[],
+        resume: vi.fn(async () => {
+          if (ctx.state === "suspended" || ctx.state === "interrupted") {
+            ctx.state = "running";
+          }
+        }),
+        close: vi.fn(async () => {
+          ctx.state = "closed";
+        }),
+        createBuffer: (_channels: number, length: number, rate: number) => {
+          const data = new Float32Array(length);
+          return {
+            length,
+            sampleRate: rate,
+            duration: length / rate,
+            getChannelData: () => data,
+          };
+        },
+        createGain: () => ({
+          gain: { value: 1 },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        }),
+        createBufferSource: () => {
+          const source: MockSource = {
+            buffer: null,
+            loop: false,
+            onended: null,
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+            start: vi.fn(),
+            stop: vi.fn(),
+          };
+          ctx.sources.push(source);
+          return source;
+        },
+      };
+      contexts.push(ctx);
+      return ctx;
+    } as unknown as AudioContextCtor;
+
+    return { MockAudioContext, contexts };
+  }
+
+  it("creates AudioContext lazily, preserves music offset, and self-heals on suspend/close", async () => {
+    const { MockAudioContext, contexts } = createMockAudioContextFactory();
+    const bank = createWebAudioBank({
+      sampleRate: 1000,
+      music: { samples: new Float32Array(2000), volume: 0.5 },
+      cues: { jump: { samples: new Float32Array(100), volume: 0.8 } },
+      createContext: MockAudioContext,
+    });
+
+    expect(contexts).toHaveLength(0);
+    await bank.music.play();
+    expect(contexts).toHaveLength(1);
+    const firstCtx = contexts[0];
+    if (!firstCtx) throw new Error("Expected first AudioContext");
+    expect(bank.music.paused).toBe(false);
+
+    firstCtx.currentTime = 0.75;
+    bank.music.pause();
+    expect(bank.music.paused).toBe(true);
+    expect(bank.music.currentTime).toBeCloseTo(0.75);
+
+    await bank.music.play();
+    expect(firstCtx.sources[1]?.start).toHaveBeenCalledWith(0, 0.75);
+
+    // OS suspension/interruption reports paused so AudioManager retries cleanly.
+    firstCtx.state = "interrupted";
+    expect(bank.music.paused).toBe(true);
+    await bank.music.play();
+    expect(firstCtx.state).toBe("running");
+    expect(bank.music.paused).toBe(false);
+
+    // Unexpected context closure transparently creates a fresh AudioContext.
+    firstCtx.state = "closed";
+    expect(bank.music.paused).toBe(true);
+    await bank.music.play();
+    expect(contexts).toHaveLength(2);
+    expect(bank.music.paused).toBe(false);
+
+    bank.music.dispose?.();
+    expect(contexts[1]?.close).toHaveBeenCalledTimes(1);
+    expect(bank.music.currentTime).toBe(0);
+  });
+
+  it("plays overlapping polyphonic cues and stops all voices on pause", async () => {
+    const { MockAudioContext, contexts } = createMockAudioContextFactory();
+    const bank = createWebAudioBank({
+      sampleRate: 1000,
+      music: { samples: new Float32Array(1000), volume: 0.5 },
+      cues: { jump: { samples: new Float32Array(100), volume: 0.8 } },
+      createContext: MockAudioContext,
+    });
+
+    await bank.cues.jump.play();
+    await bank.cues.jump.play();
+    const ctx = contexts[0];
+    if (!ctx) throw new Error("Expected AudioContext");
+    expect(ctx.sources).toHaveLength(2);
+    expect(bank.cues.jump.paused).toBe(false);
+
+    bank.cues.jump.pause();
+    expect(bank.cues.jump.paused).toBe(true);
+    expect(ctx.sources[0]?.stop).toHaveBeenCalledTimes(1);
+    expect(ctx.sources[1]?.stop).toHaveBeenCalledTimes(1);
+
+    bank.music.dispose?.();
+  });
+
+  it("handles pending resume cancellation, rejection, overlapping end events, offsets, and start errors", async () => {
+    let resolveResume: () => void = () => undefined;
+    let shouldFailResume = false;
+    let shouldThrowStart = false;
+    const sources: {
+      onended: (() => void) | null;
+      disconnect: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const ctx = {
+      state: "suspended" as AudioContextState | "interrupted",
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            if (shouldFailResume) {
+              reject(new Error("blocked"));
+              return;
+            }
+            resolveResume = () => {
+              ctx.state = "running";
+              resolve();
+            };
+          }),
+      ),
+      close: vi.fn(async () => {
+        ctx.state = "closed";
+      }),
+      createBuffer: (_c: number, len: number, rate: number) => ({
+        length: len,
+        sampleRate: rate,
+        duration: len / rate,
+        getChannelData: () => new Float32Array(len),
+      }),
+      createGain: () => ({
+        gain: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }),
+      createBufferSource: () => {
+        const s = {
+          buffer: null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(() => {
+            if (shouldThrowStart) throw new Error("start failed");
+          }),
+          stop: vi.fn(),
+        };
+        sources.push(s);
+        return s;
+      },
+    };
+    const Ctor = function MockCtor() {
+      return ctx;
+    } as unknown as AudioContextCtor;
+
+    const bank = createWebAudioBank({
+      sampleRate: 1000,
+      music: { samples: new Float32Array(2000), volume: 0.5 },
+      cues: { jump: { samples: new Float32Array(100), volume: 0.8 } },
+      createContext: Ctor,
+    });
+
+    // Non-finite and negative offsets clamp safely to 0.
+    bank.music.currentTime = Number.NaN;
+    expect(bank.music.currentTime).toBe(0);
+    bank.music.currentTime = Number.POSITIVE_INFINITY;
+    expect(bank.music.currentTime).toBe(0);
+    bank.music.currentTime = -2;
+    expect(bank.music.currentTime).toBe(0);
+    bank.music.currentTime = 2.5;
+    expect(bank.music.currentTime).toBeCloseTo(0.5);
+    bank.music.currentTime = 0;
+
+    // Pausing while resume() is pending prevents spawning a ghost voice.
+    const pendingMusic = bank.music.play();
+    bank.music.pause();
+    resolveResume();
+    await pendingMusic;
+    expect(sources).toHaveLength(0);
+
+    // Rejected resume leaves music paused cleanly.
+    ctx.state = "suspended";
+    shouldFailResume = true;
+    await expect(bank.music.play()).rejects.toThrow("blocked");
+    expect(bank.music.paused).toBe(true);
+
+    // source.start() failure cleans up and disconnects nodes instead of leaking.
+    ctx.state = "running";
+    shouldThrowStart = true;
+    await expect(bank.music.play()).rejects.toThrow("start failed");
+    expect(bank.music.paused).toBe(true);
+    expect(sources[0]?.disconnect).toHaveBeenCalledTimes(1);
+    shouldThrowStart = false;
+
+    // Overlapping cue only fires onended once the last voice finishes.
+    const onEnded = vi.fn();
+    bank.cues.jump.onended = onEnded;
+    await bank.cues.jump.play();
+    await bank.cues.jump.play();
+    sources[1]?.onended?.();
+    expect(onEnded).not.toHaveBeenCalled();
+    expect(bank.cues.jump.paused).toBe(false);
+    sources[2]?.onended?.();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(bank.cues.jump.paused).toBe(true);
+
+    // Unexpected context closure prunes active cue voices.
+    await bank.cues.jump.play();
+    expect(bank.cues.jump.paused).toBe(false);
+    ctx.state = "closed";
+    expect(bank.cues.jump.paused).toBe(true);
+
+    // play() after dispose() is a clean no-op and creates no new AudioContext.
+    bank.music.dispose?.();
+    await bank.music.play();
+    await bank.cues.jump.play();
+    expect(bank.music.paused).toBe(true);
   });
 });

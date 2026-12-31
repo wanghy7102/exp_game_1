@@ -37,7 +37,7 @@ Never weaken assertions or accept unexplained visual changes to pass CI. Report 
 
 - **Normal-play acceptance (preview port `4173`):** Start from `title`, climb Normal platforms with keyboard input, verify HUD block score increments, pause/resume (including blur without auto-resume), fall off bottom edge to reach `gameover`, restart cleanly to score `0`, and verify local best score persists across reload.
 - **Mobile touch emulation:** Verify `Left`/`Right`/`Jump`/`Fast-fall` buttons (`>= 44×44` CSS px), simultaneous multi-touch hold+jump, `pointercancel` release, and non-overlapping HUD layout on a narrow portrait viewport.
-- **Assisted fixtures (`browser-test` port `4174` only):** Deterministic seeded layouts exercising Bouncy launch, Dangerous spike death, and patrol enemy stomp + bounce. Verify production build (`4173`) ignores fixture hooks.
+- **Assisted fixtures (`browser-test` port `4174` only):** Deterministic seeded layouts exercising Bouncy launch, Dangerous spike death, Extra-Life Totem pickup + rescue, and patrol enemy stomp + bounce. Verify production build (`4173`) ignores fixture hooks.
 - **Visual baselines:** Scope canvas assertions to deterministic regions (full color/shape verification, avoiding incidental scenery), test reduced-motion state, and review diffs before updating snapshots.
 - **Distribution check:** Extracted ZIP loads cleanly at `/` and `/games/exp-game-1/`.
 

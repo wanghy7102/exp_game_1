@@ -1,27 +1,24 @@
 import {
-  blockHeightPx,
+  bossBounceConfig,
   fixedStepSeconds,
   maxPlayerX,
   minPlayerX,
   playerBounds,
+  rescueInvulnerabilityTicks,
   startBaselineY,
   viewport,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events, InputSnapshot } from "../events/types";
+import {
+  stepHorizontalVelocity,
+  stepVerticalVelocity,
+} from "../utils/playerKinematics";
 
-const gravityPxPerSec2 = 1800;
-const fastFallGravityMultiplier = 1.8;
-const maxFallSpeedPxPerSec = 900;
-const maxFastFallSpeedPxPerSec = 1260;
 const jumpVelocityPxPerSec = -680;
 const bouncyVelocityPxPerSec = -860;
 const stompBounceVelocityPxPerSec = -560;
 const jumpReleaseVelocityMultiplier = 0.5;
-const maxHorizontalSpeedPxPerSec = 260;
-const groundAccelPxPerSec2 = 2200;
-const groundFrictionPxPerSec2 = 2000;
-const airControlFactor = 0.85;
 const coyoteDurationTicks = 6;
 const jumpBufferDurationTicks = 6;
 
@@ -49,12 +46,15 @@ export class Player {
   private jumpCutApplied = false;
   private hasClimbed = false;
   private alive = true;
+  private extraLives = 0;
+  private invulnerableTicks = 0;
+  private knockbackTicks = 0;
   private input: InputSnapshot = emptyInput;
 
   /** Subscribe to simulation lifecycle, input, movement, resolution, and render. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", ({ startBlock }) => this.reset(startBlock ?? 0)),
+      loop.on("restart", () => this.reset(loop)),
       loop.on("inputState", (snapshot) => this.applyInput(snapshot)),
       loop.on("move", () => this.step(loop)),
       loop.on("playerLanded", ({ platformTop }) =>
@@ -63,18 +63,26 @@ export class Player {
       loop.on("playerBounced", ({ platformTop }) =>
         this.bounce(loop, platformTop, bouncyVelocityPxPerSec, true),
       ),
-      loop.on("enemyStomped", ({ enemyTop }) =>
-        this.bounce(loop, enemyTop, stompBounceVelocityPxPerSec, true),
+      loop.on("enemyStomped", ({ enemyTop, bounceVx, bounceVy }) =>
+        this.bounce(
+          loop,
+          enemyTop,
+          bounceVy ?? stompBounceVelocityPxPerSec,
+          true,
+          bounceVx,
+        ),
       ),
+      loop.on("extraLifeCollected", () => this.collectExtraLife(loop)),
+      loop.on("playerRescued", ({ x, y }) => this.rescue(loop, x, y)),
       loop.on("playerDied", () => this.die()),
       loop.on("render", () => this.emitRender(loop)),
     ]);
   }
 
-  /** Reset player state centered on the starting floor or checkpoint platform. */
-  private reset(startBlock: number) {
+  /** Reset player state centered on the starting floor with zero extra lives. */
+  private reset(loop: EventLoop<Events>) {
     this.x = (viewport.width - playerBounds.width) / 2;
-    this.y = startBaselineY - startBlock * blockHeightPx - playerBounds.height;
+    this.y = startBaselineY - playerBounds.height;
     this.prevY = this.y;
     this.vx = 0;
     this.vy = 0;
@@ -82,9 +90,37 @@ export class Player {
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = false;
-    this.hasClimbed = startBlock > 0;
+    this.hasClimbed = false;
     this.alive = true;
+    this.extraLives = 0;
+    this.invulnerableTicks = 0;
+    this.knockbackTicks = 0;
     this.input = emptyInput;
+    loop.emit({ type: "livesUpdated", lives: 0 });
+  }
+
+  /** Increment held extra lives when the player touches a totem pickup. */
+  private collectExtraLife(loop: EventLoop<Events>) {
+    this.extraLives++;
+    loop.emit({ type: "livesUpdated", lives: this.extraLives });
+  }
+
+  /** Spend one extra life to place the player safely with brief invulnerability. */
+  private rescue(loop: EventLoop<Events>, x: number, y: number) {
+    this.extraLives = Math.max(0, this.extraLives - 1);
+    this.x = x;
+    this.y = y;
+    this.prevY = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.grounded = true;
+    this.coyoteTicks = coyoteDurationTicks;
+    this.jumpBufferTicks = 0;
+    this.jumpCutApplied = false;
+    this.invulnerableTicks = rescueInvulnerabilityTicks;
+    this.knockbackTicks = 0;
+    loop.emit({ type: "livesUpdated", lives: this.extraLives });
+    this.emitSettled(loop);
   }
 
   /** Store the latest input snapshot, buffer fresh jump presses, and cut rising hops. */
@@ -108,12 +144,20 @@ export class Player {
   /** Advance one fixed 60 Hz physics tick and emit playerMoved. */
   private step(loop: EventLoop<Events>) {
     if (!this.alive) return;
+    // Sample invulnerability before decrementing so all rescueInvulnerabilityTicks are protected.
+    const invulnerable = this.invulnerableTicks > 0;
+    if (this.invulnerableTicks > 0) this.invulnerableTicks--;
     this.tryJump(loop);
     if (!this.grounded && this.coyoteTicks > 0) this.coyoteTicks--;
     if (this.jumpBufferTicks > 0) this.jumpBufferTicks--;
-    this.updateHorizontalVelocity();
+    // Hold directional boss-stomp knockback before resuming air control/friction.
+    if (this.knockbackTicks > 0) {
+      this.knockbackTicks--;
+    } else {
+      this.vx = stepHorizontalVelocity(this.vx, this.input, this.grounded);
+    }
     const fastFalling = !this.grounded && this.input.fastFall;
-    this.updateVerticalVelocity(fastFalling);
+    this.vy = stepVerticalVelocity(this.vy, fastFalling);
     this.integratePosition();
     this.grounded = false;
     loop.emit({
@@ -128,6 +172,8 @@ export class Player {
       hasClimbed: this.hasClimbed,
       alive: this.alive,
       fastFalling,
+      invulnerable,
+      extraLives: this.extraLives,
     });
   }
 
@@ -144,38 +190,6 @@ export class Player {
     loop.emit({ type: "playerJumped", x: this.x, y: this.y });
   }
 
-  /** Integrate horizontal speed with opposing-input cancellation and air control. */
-  private updateHorizontalVelocity() {
-    const direction = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
-    const control = this.grounded ? 1 : airControlFactor;
-    if (direction !== 0) {
-      const accel = groundAccelPxPerSec2 * control * fixedStepSeconds;
-      this.vx += direction * accel;
-      this.vx = Math.max(
-        -maxHorizontalSpeedPxPerSec,
-        Math.min(maxHorizontalSpeedPxPerSec, this.vx),
-      );
-      return;
-    }
-    const friction = groundFrictionPxPerSec2 * control * fixedStepSeconds;
-    if (Math.abs(this.vx) <= friction) {
-      this.vx = 0;
-    } else {
-      this.vx -= Math.sign(this.vx) * friction;
-    }
-  }
-
-  /** Apply gravity (accelerated during airborne fast-fall) and clamp fall speed. */
-  private updateVerticalVelocity(fastFalling: boolean) {
-    const gravity = fastFalling
-      ? gravityPxPerSec2 * fastFallGravityMultiplier
-      : gravityPxPerSec2;
-    const terminalSpeed = fastFalling
-      ? maxFastFallSpeedPxPerSec
-      : maxFallSpeedPxPerSec;
-    this.vy = Math.min(this.vy + gravity * fixedStepSeconds, terminalSpeed);
-  }
-
   /** Move player coordinates and clamp cleanly against the solid tower walls. */
   private integratePosition() {
     this.prevY = this.y;
@@ -183,9 +197,11 @@ export class Player {
     if (nextX <= minPlayerX) {
       this.x = minPlayerX;
       this.vx = 0;
+      this.knockbackTicks = 0;
     } else if (nextX >= maxPlayerX) {
       this.x = maxPlayerX;
       this.vx = 0;
+      this.knockbackTicks = 0;
     } else {
       this.x = nextX;
     }
@@ -199,31 +215,36 @@ export class Player {
     this.grounded = true;
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpCutApplied = false;
-    loop.emit({
-      type: "playerSettled",
-      x: this.x,
-      y: this.y,
-      height: playerBounds.height,
-      vy: this.vy,
-      grounded: this.grounded,
-      alive: this.alive,
-    });
+    this.knockbackTicks = 0;
+    this.emitSettled(loop);
   }
 
-  /** Launch player upward from a Bouncy pad or enemy stomp. */
+  /** Launch player upward from a Bouncy pad or enemy stomp (with optional boss knockback). */
   private bounce(
     loop: EventLoop<Events>,
     surfaceTop: number,
     velocity: number,
     lockJumpCut: boolean,
+    bounceVx?: number,
   ) {
     this.y = surfaceTop - playerBounds.height;
     this.vy = velocity;
+    if (bounceVx !== undefined) {
+      this.vx = bounceVx;
+      this.knockbackTicks = bossBounceConfig.knockbackTicks;
+    } else {
+      this.knockbackTicks = 0;
+    }
     this.grounded = false;
     this.coyoteTicks = 0;
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = lockJumpCut;
     this.hasClimbed = true;
+    this.emitSettled(loop);
+  }
+
+  /** Emit the settled position snapshot after landing, bounce, or rescue. */
+  private emitSettled(loop: EventLoop<Events>) {
     loop.emit({
       type: "playerSettled",
       x: this.x,
@@ -240,6 +261,7 @@ export class Player {
     this.alive = false;
     this.vx = 0;
     this.vy = 0;
+    this.knockbackTicks = 0;
   }
 
   /** Publish the presentation snapshot for the current frame. */
@@ -255,6 +277,7 @@ export class Player {
       grounded: this.grounded,
       alive: this.alive,
       fastFalling: !this.grounded && this.input.fastFall,
+      invulnerableTicks: this.invulnerableTicks,
     });
   }
 }

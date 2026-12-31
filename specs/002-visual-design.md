@@ -5,18 +5,18 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 ## Logical dimensions and responsive scaling
 
 - **Logical viewport:** `480×640` portrait (**Proposed default**, kept from M0 [src/config.ts](../src/config.ts)).
-- **Vertical block grid:** `64 px` per block row (**Proposed default**, `10` blocks visible vertically) with subtle horizontal altitude markers/labels every block (or major milestone ticks every `5`/`10` blocks) so every `+1` block score increase reads visually in world space.
+- **Vertical block grid:** `64 px` per block row (**Proposed default**, `10` blocks visible vertically); horizontal altitude grid lines and world-space block numbers were removed per owner request for a cleaner masonry backdrop.
 - **Responsive scaling:** `Viewport.ts` preserves aspect ratio across desktop and mobile viewports with crisp pixel/geometric rendering, reserving safe-area space for HUD and mobile touch buttons without obscuring the player's climb.
 
 ## Render layer order (back to front)
 
-1. Tower background and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
-2. Subtle vertical block/altitude markers
-3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
+1. Tower background (parallax masonry) and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
+2. Platforms (**Normal**, **Bouncy**, **Dangerous**)
+3. Floating **Extra-Life Star** pickups
 4. Patrol enemies
-5. Player character (with clear landing/jump/fast-fall silhouette)
+5. Player character (with clear landing/jump/fast-fall silhouette and post-rescue golden aura)
 6. Transient effects and particles (skipped/toned down under reduced motion)
-7. In-game HUD (block score, best score, pause, mute) and on-screen touch controls (touch/mobile)
+7. Unboxed in-game HUD (block score, best score, 2× player-icon extra-life counter, pause, mute) and on-screen touch controls (touch/mobile)
 8. Accessible modal/screen overlays (`title`, `paused`, `gameover`)
 
 ## Contrast and non-color signifiers
@@ -27,6 +27,9 @@ Every interactive object must be recognizable by **shape/silhouette and iconogra
 - **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
 - **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
+- **Extra-Life Star:** Floating golden 5-point star with drop shadow, bright inner highlight, and sparkle accent (gentle vertical bob stopped under reduced motion; triggers a large 360° dual-ring starburst on pickup).
+- **Splitting Bosses (`bossBig` / `bossMid`):** Distinct horned armored Big Boss (`68×56 px`) and spiked Medium Boss (`44×38 px`) with segmented HP bars overhead showing exact remaining hits. Defeating the wave smoothly drops newly unlocked platforms down from above (instant placement under reduced motion).
+- **Post-rescue aura:** Golden rectangular outline around the player (blinking every `4` ticks; steady solid border under reduced motion).
 - **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
 - **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).
 

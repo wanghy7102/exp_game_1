@@ -2,6 +2,7 @@ import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
 import { CameraState } from "../entities/CameraState";
 import { EnemyManager } from "../entities/EnemyManager";
+import { PickupManager } from "../entities/PickupManager";
 import { PlatformField } from "../entities/PlatformField";
 import { Player } from "../entities/Player";
 import { ScoreTracker } from "../entities/ScoreTracker";
@@ -20,6 +21,7 @@ export function connectClimberWorld(loop: EventLoop<Events>) {
     new PlatformGenerator().connect(loop),
     new PlatformField().connect(loop),
     new EnemyManager().connect(loop),
+    new PickupManager().connect(loop),
     new CameraState().connect(loop),
     new CollisionResolver().connect(loop),
     new ScoreTracker().connect(loop),

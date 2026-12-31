@@ -6,12 +6,19 @@ interface Particle {
   size: number;
   color: number;
   life: number;
+  gravityScale: number;
 }
 
 const maxParticles = 48;
 const particleGravityPxPerSec2 = 360;
 const defaultShakeFrames = 8;
 const defaultShakeStrengthPx = 4;
+const defaultBurstLife = 18;
+const radialBurstLife = 28;
+const radialInnerSpeedRatio = 0.62;
+const radialGravityScale = 0.2;
+const platformDropTicks = 28;
+const platformDropDistancePx = 220;
 
 /**
  * Own transient dust/spark particles, bounce pad flash timers, and brief
@@ -24,9 +31,10 @@ export class VisualEffects {
   private shakeStrength = 0;
   private reducedMotion = false;
   private bounceTimers = new Map<number, number>();
+  private platformDropTimers = new Map<number, number>();
   private frameCounter = 0;
 
-  /** Toggle reduced motion, clearing all active particles and shake immediately. */
+  /** Toggle reduced motion, clearing all active particles, drops, and shake immediately. */
   setReducedMotion(reduced: boolean) {
     this.reducedMotion = reduced;
     if (reduced) {
@@ -35,6 +43,7 @@ export class VisualEffects {
       this.shakeMaxFrames = defaultShakeFrames;
       this.shakeStrength = 0;
       this.bounceTimers.clear();
+      this.platformDropTimers.clear();
     }
   }
 
@@ -42,8 +51,10 @@ export class VisualEffects {
   reset() {
     this.particles = [];
     this.shakeFrames = 0;
+    this.shakeMaxFrames = defaultShakeFrames;
     this.shakeStrength = 0;
     this.bounceTimers.clear();
+    this.platformDropTimers.clear();
     this.frameCounter = 0;
   }
 
@@ -60,7 +71,42 @@ export class VisualEffects {
         vy: -speed * (0.4 + Math.abs(spread) * 0.5),
         size: i % 2 === 0 ? 4 : 3,
         color,
-        life: 18,
+        life: defaultBurstLife,
+        gravityScale: 1,
+      });
+    }
+  }
+
+  /** Append one particle, evicting the oldest entry at the maxParticles cap. */
+  private pushParticle(particle: Particle) {
+    if (this.particles.length >= maxParticles) this.particles.shift();
+    this.particles.push(particle);
+  }
+
+  /** Emit a large 360° dual-ring radial starburst unless reducedMotion is active. */
+  radialBurst(
+    x: number,
+    y: number,
+    colors: readonly number[],
+    count: number,
+    speed = 210,
+    size = 7,
+  ) {
+    if (this.reducedMotion || count <= 0 || colors.length === 0) return;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const isOuter = i % 2 === 0;
+      const ringSpeed = isOuter ? speed : speed * radialInnerSpeedRatio;
+      const color = colors[i % colors.length] ?? 0xffffff;
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(angle) * ringSpeed,
+        vy: Math.sin(angle) * ringSpeed,
+        size: isOuter ? size : Math.max(4, size - 2),
+        color,
+        life: radialBurstLife,
+        gravityScale: radialGravityScale,
       });
     }
   }
@@ -84,7 +130,32 @@ export class VisualEffects {
     return this.bounceTimers.get(platformId) ?? 0;
   }
 
-  /** Advance particle physics, shake timer, and bounce flashes by one step. */
+  /** Start a smooth downward drop-in animation for newly unlocked platforms. */
+  triggerPlatformDrop(platformIds: readonly number[]) {
+    if (this.reducedMotion) return;
+    for (const id of platformIds) {
+      this.platformDropTimers.set(id, platformDropTicks);
+    }
+  }
+
+  /** Return negative Y pixel offset while a platform descends into its resting slot. */
+  platformDropOffset(platformId: number): number {
+    if (this.reducedMotion) return 0;
+    const remaining = this.platformDropTimers.get(platformId) ?? 0;
+    if (remaining <= 0) return 0;
+    const progress = remaining / platformDropTicks;
+    return -Math.round(platformDropDistancePx * progress * progress);
+  }
+
+  /** Decrement all active timers in a map, removing expired entries. */
+  private tickTimers(timers: Map<number, number>) {
+    for (const [id, frames] of timers) {
+      if (frames <= 1) timers.delete(id);
+      else timers.set(id, frames - 1);
+    }
+  }
+
+  /** Advance particle physics, shake timer, bounce flashes, and drop timers by one step. */
   step(dtSeconds = 1 / 60) {
     this.frameCounter++;
     if (this.shakeFrames > 0) this.shakeFrames--;
@@ -92,13 +163,11 @@ export class VisualEffects {
       this.shakeStrength = 0;
       this.shakeMaxFrames = defaultShakeFrames;
     }
-    for (const [id, frames] of this.bounceTimers) {
-      if (frames <= 1) this.bounceTimers.delete(id);
-      else this.bounceTimers.set(id, frames - 1);
-    }
+    this.tickTimers(this.bounceTimers);
+    this.tickTimers(this.platformDropTimers);
     this.particles = this.particles.filter((p) => {
       p.life--;
-      p.vy += particleGravityPxPerSec2 * dtSeconds;
+      p.vy += particleGravityPxPerSec2 * p.gravityScale * dtSeconds;
       p.x += p.vx * dtSeconds;
       p.y += p.vy * dtSeconds;
       return p.life > 0;

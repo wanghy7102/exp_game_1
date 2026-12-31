@@ -8,8 +8,54 @@ export const fixedStepSeconds = 1 / ticksPerSecond;
 /** Vertical distance in pixels representing one scored climbing block. */
 export const blockHeightPx = 64;
 
-/** Vertical interval in blocks between full-width checkpoint platforms. */
-export const checkpointIntervalBlocks = 100;
+/** Vertical interval in blocks between full-width Boss Arena / Extra-Life Star decks. */
+export const extraLifeIntervalBlocks = 100;
+
+/** Floating Extra-Life Totem pickup dimensions and deck hover clearance in pixels. */
+export const extraLifeBounds = {
+  width: 22,
+  height: 22,
+  hoverOffsetPx: 8,
+} as const;
+
+/** Post-rescue invulnerability duration in fixed 60 Hz ticks (2.0 s). */
+export const rescueInvulnerabilityTicks = 120;
+
+/** Stage-1 Big Boss stats and split geometry on 100-block arena decks. */
+export const bossBigConfig = {
+  width: 68,
+  height: 56,
+  hp: 10,
+  normalStompDamage: 1,
+  fastFallStompDamage: 2,
+  speedPxPerSec: 62,
+  splitSpreadPx: 96,
+} as const;
+
+/** Stage-2 Medium Boss stats and split geometry into regular patrol enemies. */
+export const bossMidConfig = {
+  width: 44,
+  height: 38,
+  hp: 3,
+  normalStompDamage: 1,
+  fastFallStompDamage: 3,
+  speedPxPerSec: 82,
+  midCenterSpeedPxPerSec: 74,
+  splitSpreadPx: 52,
+  minionFastSpeedPxPerSec: 80,
+  minionCenterSpeedPxPerSec: 68,
+} as const;
+
+/**
+ * Randomized directional knockback when stomping a Stage-1 or Stage-2 boss.
+ * Angles are measured from vertical (`0` = straight up; `sin` -> X, `cos` -> Y).
+ */
+export const bossBounceConfig = {
+  speedPxPerSec: 590,
+  minAngleRad: (10 * Math.PI) / 180,
+  maxAngleRad: (24 * Math.PI) / 180,
+  knockbackTicks: 7,
+} as const;
 
 /** World Y coordinate of the starting base floor top (Y increases downward). */
 export const startBaselineY = 560;
@@ -29,7 +75,9 @@ export const platformDefaults = {
   bouncyWidth: 88,
   dangerousWidth: 84,
   landingTolerancePx: 8,
-  hazardClearancePx: 36,
+  // 2 × player width (56 px) clears typical coyote walk-offs (~54 px at tick 6 launch;
+  // full-speed tick-6 normal jump ends at +58.3 px horizontally while clearing spike top by 0.33 px).
+  hazardClearancePx: 56,
 } as const;
 
 /** Shared patrol enemy dimensions, speed, and top-stomp tolerance. */

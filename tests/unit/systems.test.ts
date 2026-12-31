@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  bossBounceConfig,
   enemyBounds,
   platformDefaults,
   playerBounds,
@@ -9,10 +10,19 @@ import {
 } from "../../src/config";
 import { CameraState } from "../../src/entities/CameraState";
 import { EnemyManager } from "../../src/entities/EnemyManager";
+import { PickupManager } from "../../src/entities/PickupManager";
+import { Player } from "../../src/entities/Player";
 import { EventLoop } from "../../src/events/EventLoop";
-import type { Enemy, Events, Platform } from "../../src/events/types";
+import type {
+  Enemy,
+  Events,
+  ExtraLifePickup,
+  Platform,
+} from "../../src/events/types";
+import { pickBossBounceVelocity } from "../../src/game/BossBounce";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
+import { findRescuePosition } from "../../src/game/RescuePosition";
 
 /** Build a bare CollisionResolver harness for tie-breaking unit tests. */
 function createCollisionHarness() {
@@ -20,6 +30,12 @@ function createCollisionHarness() {
   new CollisionResolver().connect(loop);
   const outcomes: string[] = [];
   loop.on("playerDied", ({ reason }) => outcomes.push(`died:${reason}`));
+  loop.on("playerRescued", ({ reason, livesRemaining }) =>
+    outcomes.push(`rescue:${reason}:${livesRemaining}`),
+  );
+  loop.on("extraLifeCollected", ({ pickupId, lives }) =>
+    outcomes.push(`pickup:${pickupId}:${lives}`),
+  );
   loop.on("enemyStomped", ({ enemyId }) => outcomes.push(`stomp:${enemyId}`));
   loop.on("playerBounced", ({ platformId }) =>
     outcomes.push(`bounce:${platformId}`),
@@ -40,9 +56,11 @@ function createCollisionHarness() {
       player: Events["playerMoved"],
       platforms: readonly Platform[],
       enemies: readonly Enemy[],
+      pickups: readonly ExtraLifePickup[] = [],
     ) {
       loop.emit({ type: "platformsSnapshot", platforms });
       loop.emit({ type: "enemiesSnapshot", enemies });
+      loop.emit({ type: "pickupsSnapshot", pickups });
       loop.emit(player);
       loop.emit({ type: "collide" });
       loop.emit({ type: "resolve" });
@@ -62,12 +80,6 @@ const baseEnemy: Enemy = {
   kind: "patrol",
 };
 
-const helmetEnemy: Enemy = {
-  ...baseEnemy,
-  id: 2,
-  kind: "helmet",
-};
-
 describe("M2 systems", () => {
   it("resolves stomp from above, fatal side hit, and spike priority over stomp", () => {
     const stompH = createCollisionHarness();
@@ -84,6 +96,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [baseEnemy],
@@ -104,6 +118,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [baseEnemy],
@@ -124,6 +140,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [
         {
@@ -138,97 +156,6 @@ describe("M2 systems", () => {
       [baseEnemy],
     );
     expect(tieH.outcomes).toEqual(["died:spike"]);
-  });
-
-  it("requires fast-fall stomp to defeat rare helmeted enemies and preserves spike priority", () => {
-    const normalStomp = createCollisionHarness();
-    normalStomp.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 240,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: false,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(normalStomp.outcomes).toEqual(["died:enemy"]);
-
-    const fastStomp = createCollisionHarness();
-    fastStomp.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 600,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(fastStomp.outcomes).toEqual(["stomp:2"]);
-
-    const fastSide = createCollisionHarness();
-    fastSide.resolve(
-      {
-        type: "playerMoved",
-        x: 100 - playerBounds.width + 8,
-        y: 300,
-        prevY: 300,
-        vx: 100,
-        vy: 400,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-      },
-      [],
-      [helmetEnemy],
-    );
-    expect(fastSide.outcomes).toEqual(["died:enemy"]);
-
-    const spikeTie = createCollisionHarness();
-    spikeTie.resolve(
-      {
-        type: "playerMoved",
-        x: 100,
-        y: 300 - playerBounds.height + 6,
-        prevY: 300 - playerBounds.height - 4,
-        vx: 0,
-        vy: 600,
-        width: playerBounds.width,
-        height: playerBounds.height,
-        hasClimbed: true,
-        alive: true,
-        fastFalling: true,
-      },
-      [
-        {
-          id: 5,
-          x: 90,
-          y: 280,
-          width: 84,
-          height: platformDefaults.height,
-          kind: "dangerous",
-        },
-      ],
-      [helmetEnemy],
-    );
-    expect(spikeTie.outcomes).toEqual(["died:spike"]);
   });
 
   it("reverses patrol enemies at host platform edges and removes stomped enemies", () => {
@@ -305,6 +232,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "scoreUpdated", score: 60 });
     for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
@@ -323,6 +252,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "camera" });
     const peakTop = top;
@@ -341,6 +272,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "camera" });
     expect(top).toBe(peakTop);
@@ -397,5 +330,794 @@ describe("M2 systems", () => {
     });
     loop.emit({ type: "spawn" });
     expect(snapshot).toHaveLength(0);
+  });
+
+  it("removes collected Extra-Life pickups and culls pickups below the camera", () => {
+    const loop = new EventLoop<Events>();
+    new PickupManager().connect(loop);
+    let snapshot: readonly ExtraLifePickup[] = [];
+    loop.on("pickupsSnapshot", ({ pickups }) => {
+      snapshot = pickups;
+    });
+    loop.emit({
+      type: "pickupsReset",
+      pickups: [
+        { id: 1, x: 100, y: 500, width: 22, height: 22 },
+        { id: 2, x: 100, y: -400, width: 22, height: 22 },
+      ],
+    });
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 2,
+      x: 100,
+      y: -400,
+      lives: 1,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot.map((p) => p.id)).toEqual([1]);
+
+    loop.emit({
+      type: "cameraUpdated",
+      top: -1000,
+      bottom: -1000 + viewport.height,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(0);
+  });
+
+  it("rescues on spike, enemy, or fall with extra lives, handles same-tick pickup, and ignores hurts while invulnerable", () => {
+    const safeLedge: Platform = {
+      id: 10,
+      x: 100,
+      y: 420,
+      width: 192,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const spike: Platform = {
+      id: 11,
+      x: 100,
+      y: 300,
+      width: 84,
+      height: platformDefaults.height,
+      kind: "dangerous",
+    };
+    const pickup: ExtraLifePickup = {
+      id: 7,
+      x: 110,
+      y: 280,
+      width: 22,
+      height: 22,
+    };
+
+    // Same-tick pickup + spike collects first, then rescues with 0 remaining.
+    const sameTick = createCollisionHarness();
+    sameTick.resolve(
+      {
+        type: "playerMoved",
+        x: 110,
+        y: 280,
+        prevY: 310,
+        vx: 0,
+        vy: -100,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      },
+      [safeLedge, spike],
+      [],
+      [pickup],
+    );
+    expect(sameTick.outcomes).toEqual(["pickup:7:1", "rescue:spike:0"]);
+
+    // Stacking lives: holding 2 lives rescues to 1 on enemy hit.
+    const enemyRescue = createCollisionHarness();
+    let rescueEvent: Events["playerRescued"] | undefined;
+    enemyRescue.loop.on("playerRescued", (e) => {
+      rescueEvent = e;
+    });
+    const enemyOnLedge: Enemy = {
+      ...baseEnemy,
+      x: 250,
+      y: safeLedge.y - enemyBounds.height,
+      minX: safeLedge.x,
+      maxX: safeLedge.x + safeLedge.width,
+    };
+    enemyRescue.resolve(
+      {
+        type: "playerMoved",
+        x: 240,
+        y: safeLedge.y - enemyBounds.height,
+        prevY: safeLedge.y - enemyBounds.height,
+        vx: 0,
+        vy: 0,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 2,
+      },
+      [safeLedge],
+      [enemyOnLedge],
+    );
+    expect(enemyRescue.outcomes).toEqual(["rescue:enemy:1"]);
+    // Player is placed away from enemy on the left side of the safe ledge.
+    expect(rescueEvent?.y).toBe(safeLedge.y - playerBounds.height);
+    expect(rescueEvent?.x).toBeLessThan(safeLedge.x + safeLedge.width / 2);
+
+    // Fall rescue falls back to lowest visible safe platform.
+    const fallRescue = createCollisionHarness();
+    fallRescue.resolve(
+      {
+        type: "playerMoved",
+        x: 120,
+        y: viewport.height + 10,
+        prevY: viewport.height - 20,
+        vx: 0,
+        vy: 300,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 1,
+      },
+      [safeLedge],
+      [],
+    );
+    expect(fallRescue.outcomes).toEqual(["rescue:fall:0"]);
+
+    // Invulnerable player ignores spike and enemy hurt, while stomps still register.
+    const invulnSpike = createCollisionHarness();
+    invulnSpike.resolve(
+      {
+        type: "playerMoved",
+        x: 110,
+        y: 280,
+        prevY: 310,
+        vx: 0,
+        vy: -100,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: true,
+        extraLives: 0,
+      },
+      [spike],
+      [],
+    );
+    expect(invulnSpike.outcomes).toEqual([]);
+
+    const invulnStomp = createCollisionHarness();
+    invulnStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 100,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 240,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: true,
+        extraLives: 0,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(invulnStomp.outcomes).toEqual(["stomp:1"]);
+  });
+
+  it("places rescued players visibly above cameraBottom, avoids enemies maximally, and protects all 120 invulnerability ticks", () => {
+    const lowHidden: Platform = {
+      id: 1,
+      x: 100,
+      y: viewport.height - 2,
+      width: 96,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const safeVisible: Platform = {
+      id: 2,
+      x: 100,
+      y: 420,
+      width: 96,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    // Platform hidden inside the bottom edge is excluded; falls back to safeVisible instead.
+    const pos = findRescuePosition({
+      playerX: 120,
+      playerFeetY: viewport.height + 10,
+      platforms: [lowHidden, safeVisible],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(pos.y).toBe(safeVisible.y - playerBounds.height);
+
+    // On a 96 px ledge with an enemy right of center, spawns flush at minOnLedge (100).
+    const centerRightEnemy: Enemy = {
+      ...baseEnemy,
+      x: 135,
+      y: safeVisible.y - enemyBounds.height,
+      minX: safeVisible.x,
+      maxX: safeVisible.x + safeVisible.width,
+    };
+    const avoidPos = findRescuePosition({
+      playerX: 140,
+      playerFeetY: 380,
+      platforms: [safeVisible],
+      enemies: [centerRightEnemy],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(avoidPos.x).toBe(safeVisible.x);
+
+    // Player stays invulnerable for all 120 collision ticks and clears on tick 121; restart clears lives.
+    const loop = new EventLoop<Events>();
+    new Player().connect(loop);
+    let lastMoved: Events["playerMoved"] | undefined;
+    let lives = -1;
+    loop.on("playerMoved", (e) => {
+      lastMoved = e;
+    });
+    loop.on("livesUpdated", (e) => {
+      lives = e.lives;
+    });
+    loop.emit({ type: "restart", seed: 1 });
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 1,
+      x: 0,
+      y: 0,
+      lives: 1,
+    });
+    expect(lives).toBe(1);
+    loop.emit({
+      type: "playerRescued",
+      x: 100,
+      y: 384,
+      reason: "spike",
+      livesRemaining: 0,
+    });
+    for (let tick = 1; tick <= 120; tick++) {
+      loop.emit({ type: "move" });
+      expect(lastMoved?.invulnerable).toBe(true);
+    }
+    loop.emit({ type: "move" });
+    expect(lastMoved?.invulnerable).toBe(false);
+
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 2,
+      x: 0,
+      y: 0,
+      lives: 1,
+    });
+    expect(lives).toBe(1);
+    loop.emit({ type: "restart", seed: 2 });
+    expect(lives).toBe(0);
+  });
+
+  it("handles bossBig (10/5 combo) -> 3 bossMid (3/1 combo) -> 9 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+    const loop = new EventLoop<Events>();
+    new EnemyManager().connect(loop);
+    let snapshot: readonly Enemy[] = [];
+    const defeated: Events["bossDefeated"][] = [];
+    loop.on("enemiesSnapshot", ({ enemies }) => {
+      snapshot = enemies;
+    });
+    loop.on("bossDefeated", (e) => defeated.push(e));
+    loop.emit({
+      type: "enemiesReset",
+      enemies: [
+        {
+          id: 50,
+          x: 206,
+          y: 444,
+          width: 68,
+          height: 56,
+          vx: 62,
+          minX: 6,
+          maxX: 474,
+          kind: "bossBig",
+          hp: 10,
+          maxHp: 10,
+          bossTier: 100,
+        },
+      ],
+    });
+
+    // 2 fast-fall stomps (4 dmg) + 5 normal stomps (5 dmg) = 9 dmg -> 1 HP left.
+    for (let i = 0; i < 2; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: 50,
+        enemyTop: 444,
+        fastFalling: true,
+      });
+    }
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: 50,
+        enemyTop: 444,
+        fastFalling: false,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(1);
+    expect(snapshot[0]?.hp).toBe(1);
+    expect(defeated).toHaveLength(0);
+
+    // Final normal stomp splits bossBig into 3 bossMid (3 HP each).
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: 50,
+      enemyTop: 444,
+      fastFalling: false,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(3);
+    expect(snapshot.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(
+      true,
+    );
+
+    // Defeat first bossMid with 1 fast-fall stomp, second with 3 normal, third with 1 normal + 1 fast-fall.
+    const [mid0, mid1, mid2] = snapshot;
+    if (!mid0 || !mid1 || !mid2) throw new Error("Expected 3 bossMid enemies");
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid0.id,
+      enemyTop: mid0.y,
+      fastFalling: true,
+    });
+    for (let i = 0; i < 3; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid1.id,
+        enemyTop: mid1.y,
+        fastFalling: false,
+      });
+    }
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid2.id,
+      enemyTop: mid2.y,
+      fastFalling: false,
+    });
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: mid2.id,
+      enemyTop: mid2.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(9);
+    expect(snapshot.every((e) => e.kind === "patrol")).toBe(true);
+    expect(defeated).toHaveLength(0);
+
+    // Defeat first 8 patrol enemies -> no bossDefeated yet; 9th emits bossDefeated.
+    const regulars = [...snapshot];
+    for (let i = 0; i < regulars.length; i++) {
+      const target = regulars[i];
+      if (!target) continue;
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: target.id,
+        enemyTop: target.y,
+      });
+      if (i < regulars.length - 1) expect(defeated).toHaveLength(0);
+    }
+    expect(defeated).toEqual([
+      { type: "bossDefeated", tierIndex: 100, y: 500 },
+    ]);
+
+    // Overlapping dual valid top-stomp never triggers fatal enemy hit.
+    const multiStomp = createCollisionHarness();
+    multiStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 105,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 240,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      },
+      [],
+      [baseEnemy, { ...baseEnemy, id: 9, x: 112 }],
+    );
+    expect(multiStomp.outcomes).toEqual(["stomp:1"]);
+  });
+
+  it("maximizes enemy separation during multi-enemy boss rescues", () => {
+    const deck: Platform = {
+      id: 1,
+      x: 6,
+      y: 560,
+      width: 468,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const pos = findRescuePosition({
+      playerX: 200,
+      playerFeetY: 540,
+      platforms: [deck],
+      enemies: [
+        { ...baseEnemy, id: 1, x: 20, y: 536, minX: 6, maxX: 474 },
+        { ...baseEnemy, id: 2, x: 420, y: 536, minX: 6, maxX: 474 },
+      ],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(pos.x).toBeGreaterThan(150);
+    expect(pos.x).toBeLessThan(300);
+  });
+
+  it("forwards fastFalling and deterministic random bounce velocities for boss stomps only", () => {
+    const sampleStomps = (seed: number, enemy: Enemy, count: number) => {
+      const loop = new EventLoop<Events>();
+      new CollisionResolver().connect(loop);
+      const stomps: Array<{
+        enemyKind?: string;
+        fastFalling?: boolean;
+        bounceVx?: number;
+        bounceVy?: number;
+      }> = [];
+      loop.on(
+        "enemyStomped",
+        ({ enemyKind, fastFalling, bounceVx, bounceVy }) => {
+          stomps.push({ enemyKind, fastFalling, bounceVx, bounceVy });
+        },
+      );
+      loop.emit({ type: "restart", seed });
+      loop.emit({ type: "platformsSnapshot", platforms: [] });
+      loop.emit({ type: "enemiesSnapshot", enemies: [enemy] });
+      loop.emit({ type: "pickupsSnapshot", pickups: [] });
+      for (let i = 0; i < count; i++) {
+        loop.emit({
+          type: "playerMoved",
+          x: 110,
+          y: 300 - playerBounds.height + 6,
+          prevY: 300 - playerBounds.height - 4,
+          vx: 0,
+          vy: 600,
+          width: playerBounds.width,
+          height: playerBounds.height,
+          hasClimbed: true,
+          alive: true,
+          fastFalling: true,
+          invulnerable: false,
+          extraLives: 0,
+        });
+        loop.emit({ type: "collide" });
+        loop.emit({ type: "resolve" });
+      }
+      return stomps;
+    };
+
+    const bigBoss: Enemy = {
+      ...baseEnemy,
+      id: 42,
+      kind: "bossBig",
+      width: 68,
+      height: 56,
+      hp: 10,
+      maxHp: 10,
+      bossTier: 100,
+    };
+    const midBoss: Enemy = {
+      ...bigBoss,
+      id: 43,
+      kind: "bossMid",
+      width: 44,
+      height: 38,
+      hp: 3,
+      maxHp: 3,
+    };
+
+    const minVx = Math.floor(
+      bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.minAngleRad),
+    );
+    const maxVx = Math.ceil(
+      bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.maxAngleRad),
+    );
+    const minUpVy = -Math.ceil(
+      bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.minAngleRad),
+    );
+    const maxUpVy = -Math.floor(
+      bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.maxAngleRad),
+    );
+
+    const first = sampleStomps(7, bigBoss, 20);
+    const replay = sampleStomps(7, bigBoss, 20);
+    expect(replay).toEqual(first);
+    expect(first[0]?.enemyKind).toBe("bossBig");
+    expect(first[0]?.fastFalling).toBe(true);
+    expect(first.some((s) => (s.bounceVx ?? 0) < 0)).toBe(true);
+    expect(first.some((s) => (s.bounceVx ?? 0) > 0)).toBe(true);
+    for (const stomp of [...first, ...sampleStomps(3, midBoss, 5)]) {
+      const absVx = Math.abs(stomp.bounceVx ?? 0);
+      const vy = stomp.bounceVy ?? 0;
+      expect(absVx).toBeGreaterThanOrEqual(minVx);
+      expect(absVx).toBeLessThanOrEqual(maxVx);
+      expect(vy).toBeGreaterThanOrEqual(minUpVy);
+      expect(vy).toBeLessThanOrEqual(maxUpVy);
+      const angle = Math.atan2(absVx, -vy);
+      expect(angle).toBeGreaterThanOrEqual(bossBounceConfig.minAngleRad - 0.01);
+      expect(angle).toBeLessThanOrEqual(bossBounceConfig.maxAngleRad + 0.01);
+    }
+
+    // Re-emitting restart with the same seed resets CollisionResolver's RNG stream.
+    const sameInstance = new EventLoop<Events>();
+    new CollisionResolver().connect(sameInstance);
+    const runBatch: Array<{ bounceVx?: number; bounceVy?: number }> = [];
+    sameInstance.on("enemyStomped", ({ bounceVx, bounceVy }) => {
+      runBatch.push({ bounceVx, bounceVy });
+    });
+    const emitStomp = () => {
+      sameInstance.emit({ type: "platformsSnapshot", platforms: [] });
+      sameInstance.emit({ type: "enemiesSnapshot", enemies: [bigBoss] });
+      sameInstance.emit({ type: "pickupsSnapshot", pickups: [] });
+      sameInstance.emit({
+        type: "playerMoved",
+        x: 110,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 600,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      });
+      sameInstance.emit({ type: "collide" });
+      sameInstance.emit({ type: "resolve" });
+    };
+    sameInstance.emit({ type: "restart", seed: 11 });
+    emitStomp();
+    emitStomp();
+    const initialPair = [...runBatch];
+    runBatch.length = 0;
+    sameInstance.emit({ type: "restart", seed: 11 });
+    emitStomp();
+    emitStomp();
+    expect(runBatch).toEqual(initialPair);
+
+    // Direct boundary checks on pickBossBounceVelocity and patrol RNG silence.
+    let rngCalls = 0;
+    expect(
+      pickBossBounceVelocity("patrol", () => {
+        rngCalls++;
+        return 0;
+      }),
+    ).toEqual({});
+    expect(rngCalls).toBe(0);
+    expect(pickBossBounceVelocity("bossBig", () => 0)).toEqual({
+      bounceVx: -Math.round(
+        bossBounceConfig.speedPxPerSec * Math.sin(bossBounceConfig.minAngleRad),
+      ),
+      bounceVy: -Math.round(
+        bossBounceConfig.speedPxPerSec * Math.cos(bossBounceConfig.minAngleRad),
+      ),
+    });
+    expect(pickBossBounceVelocity("bossMid", () => 0.5)).toEqual({
+      bounceVx: Math.round(
+        bossBounceConfig.speedPxPerSec *
+          Math.sin(
+            0.5 * (bossBounceConfig.minAngleRad + bossBounceConfig.maxAngleRad),
+          ),
+      ),
+      bounceVy: -Math.round(
+        bossBounceConfig.speedPxPerSec *
+          Math.cos(
+            0.5 * (bossBounceConfig.minAngleRad + bossBounceConfig.maxAngleRad),
+          ),
+      ),
+    });
+
+    const patrolStomp = sampleStomps(7, baseEnemy, 1);
+    expect(patrolStomp).toEqual([
+      {
+        enemyKind: "patrol",
+        fastFalling: true,
+        bounceVx: undefined,
+        bounceVy: undefined,
+      },
+    ]);
+  });
+
+  it("prevents enemies on the same deck from passing through each other across collisions and boss splits", () => {
+    const assertNonOverlapping = (enemies: readonly Enemy[]) => {
+      const byDeck = new Map<number, Enemy[]>();
+      for (const e of enemies) {
+        expect(e.x).toBeGreaterThanOrEqual(e.minX);
+        expect(e.x + e.width).toBeLessThanOrEqual(e.maxX);
+        const y = e.y + e.height;
+        const list = byDeck.get(y) ?? [];
+        list.push(e);
+        byDeck.set(y, list);
+      }
+      for (const list of byDeck.values()) {
+        const sorted = [...list].sort((a, b) => a.x - b.x || a.id - b.id);
+        for (let i = 0; i < sorted.length - 1; i++) {
+          const left = sorted[i];
+          const right = sorted[i + 1];
+          if (!left || !right) continue;
+          expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+        }
+      }
+    };
+
+    const runManager = (initial: readonly Enemy[]) => {
+      const loop = new EventLoop<Events>();
+      new EnemyManager().connect(loop);
+      let snapshot: readonly Enemy[] = [];
+      loop.on("enemiesSnapshot", ({ enemies }) => {
+        snapshot = enemies;
+      });
+      loop.emit({ type: "enemiesReset", enemies: initial });
+      return {
+        loop,
+        snap: () => {
+          loop.emit({ type: "spawn" });
+          return snapshot;
+        },
+        step: () => loop.emit({ type: "move" }),
+      };
+    };
+
+    // 1. Head-on collision reverses both enemies without overlap.
+    const headOn = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 80 },
+      { ...baseEnemy, id: 2, x: 140, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    let sawBounce = false;
+    for (let i = 0; i < 120; i++) {
+      headOn.step();
+      const s = headOn.snap();
+      assertNonOverlapping(s);
+      if ((s[0]?.vx ?? 0) < 0 && (s[1]?.vx ?? 0) > 0) sawBounce = true;
+    }
+    expect(sawBounce).toBe(true);
+
+    // 2. Rear overtake bounces faster enemy off slower enemy ahead.
+    const overtake = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 120 },
+      { ...baseEnemy, id: 2, x: 132, minX: 6, maxX: 474, vx: 40 },
+    ]);
+    let bouncedBack = false;
+    for (let i = 0; i < 30; i++) {
+      overtake.step();
+      const s = overtake.snap();
+      assertNonOverlapping(s);
+      if ((s[0]?.vx ?? 0) < 0) bouncedBack = true;
+    }
+    expect(bouncedBack).toBe(true);
+
+    // 3. Wall-adjacent bossBig split into 3 bossMid -> 9 patrol stays separated for 300 ticks.
+    const boss = runManager([
+      {
+        id: 50,
+        x: 6,
+        y: 444,
+        width: 68,
+        height: 56,
+        vx: 62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 1,
+        maxHp: 10,
+        bossTier: 5,
+      },
+    ]);
+    boss.loop.emit({ type: "enemyStomped", enemyId: 50, enemyTop: 444 });
+    const mids = boss.snap();
+    expect(mids).toHaveLength(3);
+    assertNonOverlapping(mids);
+    for (const mid of mids) {
+      boss.loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    const minions = boss.snap();
+    expect(minions).toHaveLength(9);
+    assertNonOverlapping(minions);
+    for (let i = 0; i < 300; i++) {
+      boss.step();
+      assertNonOverlapping(boss.snap());
+    }
+
+    // 4. Enemies on different decks pass horizontally without interfering.
+    const stacked = runManager([
+      { ...baseEnemy, id: 1, x: 100, y: 276, minX: 6, maxX: 474, vx: 80 },
+      { ...baseEnemy, id: 2, x: 140, y: 340, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    for (let i = 0; i < 40; i++) stacked.step();
+    const stackedSnap = stacked.snap();
+    expect(stackedSnap[0]?.vx).toBe(80);
+    expect(stackedSnap[1]?.vx).toBe(-80);
+    expect(stackedSnap[0]?.x).toBeGreaterThan(stackedSnap[1]?.x ?? 999);
+
+    // 5. Stationary enemy never receives -0 velocity when struck.
+    const still = runManager([
+      { ...baseEnemy, id: 1, x: 100, minX: 6, maxX: 474, vx: 0 },
+      { ...baseEnemy, id: 2, x: 120, minX: 6, maxX: 474, vx: -80 },
+    ]);
+    still.step();
+    const stillSnap = still.snap();
+    assertNonOverlapping(stillSnap);
+    expect(Object.is(stillSnap[0]?.vx, 0)).toBe(true);
+    expect(stillSnap[1]?.vx).toBe(80);
+
+    // 6. Right-wall bossBig split into 3 bossMid -> 9 patrol stays separated and preserves input order.
+    const rightBoss = runManager([
+      {
+        id: 60,
+        x: 406,
+        y: 444,
+        width: 68,
+        height: 56,
+        vx: -62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 1,
+        maxHp: 10,
+        bossTier: 5,
+      },
+    ]);
+    rightBoss.loop.emit({ type: "enemyStomped", enemyId: 60, enemyTop: 444 });
+    const rightMids = rightBoss.snap();
+    expect(rightMids).toHaveLength(3);
+    assertNonOverlapping(rightMids);
+    for (const mid of rightMids) {
+      rightBoss.loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    const rightMinions = rightBoss.snap();
+    expect(rightMinions).toHaveLength(9);
+    assertNonOverlapping(rightMinions);
+    for (let i = 0; i < 120; i++) {
+      rightBoss.step();
+      assertNonOverlapping(rightBoss.snap());
+    }
+    const orderCheck = runManager([
+      { ...baseEnemy, id: 9, x: 200, minX: 6, maxX: 474, vx: -80 },
+      { ...baseEnemy, id: 2, x: 100, minX: 6, maxX: 474, vx: 80 },
+    ]);
+    orderCheck.step();
+    expect(orderCheck.snap().map((e) => e.id)).toEqual([9, 2]);
   });
 });

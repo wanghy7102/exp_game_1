@@ -103,17 +103,39 @@
         display: flex;
         gap: 8px;
       }
+      .hud-actions button.secondary {
+        background: transparent;
+        border-color: transparent;
+        text-shadow: 0 2px 4px rgba(8, 14, 27, 0.95);
+      }
       .score-badge {
-        padding: 5px 10px;
-        background: rgba(16, 29, 50, 0.88);
-        border: 1px solid #4c719e;
+        padding: 2px 0;
+        background: transparent;
+        border: none;
         color: #72ebd9;
         font-weight: bold;
         font-size: 14px;
+        text-shadow: 0 2px 4px rgba(8, 14, 27, 0.95);
       }
       .score-badge.best {
         color: #ffd166;
         font-size: 12px;
+      }
+      .lives-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+        color: #d7e6f5;
+        font-size: 26px;
+        line-height: 1;
+      }
+      .player-icon {
+        display: block;
+        width: 28px;
+        height: 36px;
+        flex-shrink: 0;
+        filter: drop-shadow(0 2px 4px rgba(8, 14, 27, 0.95));
       }
       .touch-controls {
         position: fixed;
@@ -224,8 +246,25 @@
             <div class="score-badge best">
               Best: <span id="hud-best">0</span>
             </div>
-            <div id="hud-checkpoint" class="score-badge best" hidden>
-              CP: <span id="hud-checkpoint-value">0</span>
+            <div
+              id="hud-lives"
+              class="score-badge lives-badge"
+              role="group"
+              aria-label="Extra lives"
+            >
+              <svg
+                class="player-icon"
+                viewBox="0 0 14 18"
+                shape-rendering="crispEdges"
+                aria-hidden="true"
+              >
+                <rect x="0" y="0" width="14" height="18" fill="#72ebd9" />
+                <rect x="0" y="14" width="14" height="4" fill="#3ba89a" />
+                <rect x="1.5" y="1" width="11" height="1.5" fill="#b7fff4" />
+                <rect x="3" y="5" width="2" height="2.5" fill="#081321" />
+                <rect x="9" y="5" width="2" height="2.5" fill="#081321" />
+              </svg>
+              <span id="hud-lives-value">0</span>
             </div>
           </div>
           <div class="hud-actions">
@@ -344,9 +383,6 @@
             aria-label="Top scores"
           ></ol>
           <div class="actions">
-            <button id="btn-checkpoint-gameover" type="button" hidden>
-              Continue (Block 100)
-            </button>
             <button id="btn-restart-gameover" type="button">Restart</button>
             <button id="btn-title-gameover" class="secondary" type="button">
               Title

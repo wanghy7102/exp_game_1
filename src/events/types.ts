@@ -1,11 +1,20 @@
 export type ClimberAction =
   "moveLeft" | "moveRight" | "jump" | "fastFall" | "pause";
 
-export type PlatformKind = "normal" | "bouncy" | "dangerous" | "checkpoint";
+export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
-export type EnemyKind = "patrol" | "helmet";
+export type EnemyKind = "patrol" | "bossBig" | "bossMid";
 
-export type FixtureMode = "bouncy" | "dangerous" | "stomp";
+export type FixtureMode =
+  "bouncy" | "dangerous" | "stomp" | "extraLife" | "boss";
+
+export interface ExtraLifePickup {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 export interface Platform {
   readonly id: number;
@@ -26,6 +35,9 @@ export interface Enemy {
   readonly minX: number;
   readonly maxX: number;
   readonly kind: EnemyKind;
+  readonly hp?: number;
+  readonly maxHp?: number;
+  readonly bossTier?: number;
 }
 
 export interface InputSnapshot {
@@ -43,7 +55,6 @@ export type Events = {
     type: "restart";
     seed: number;
     fixture?: FixtureMode;
-    startBlock?: number;
   };
   advance: { type: "advance" };
   input: { type: "input" };
@@ -67,6 +78,8 @@ export type Events = {
     hasClimbed: boolean;
     alive: boolean;
     fastFalling: boolean;
+    invulnerable: boolean;
+    extraLives: number;
   };
   playerJumped: { type: "playerJumped"; x: number; y: number };
   playerLanded: {
@@ -85,6 +98,18 @@ export type Events = {
     enemyId: number;
     enemyTop: number;
     enemyKind?: EnemyKind;
+    fastFalling?: boolean;
+    bounceVx?: number;
+    bounceVy?: number;
+  };
+  bossDefeated: {
+    type: "bossDefeated";
+    tierIndex: number;
+    y: number;
+  };
+  platformsDropped: {
+    type: "platformsDropped";
+    platformIds: readonly number[];
   };
   playerSettled: {
     type: "playerSettled";
@@ -96,6 +121,21 @@ export type Events = {
     alive: boolean;
   };
   playerDied: { type: "playerDied"; reason: DeathReason };
+  playerRescued: {
+    type: "playerRescued";
+    x: number;
+    y: number;
+    reason: DeathReason;
+    livesRemaining: number;
+  };
+  extraLifeCollected: {
+    type: "extraLifeCollected";
+    pickupId: number;
+    x: number;
+    y: number;
+    lives: number;
+  };
+  livesUpdated: { type: "livesUpdated"; lives: number };
   cameraUpdated: {
     type: "cameraUpdated";
     top: number;
@@ -110,8 +150,13 @@ export type Events = {
   enemiesReset: { type: "enemiesReset"; enemies: readonly Enemy[] };
   enemiesAdded: { type: "enemiesAdded"; enemies: readonly Enemy[] };
   enemiesSnapshot: { type: "enemiesSnapshot"; enemies: readonly Enemy[] };
+  pickupsReset: { type: "pickupsReset"; pickups: readonly ExtraLifePickup[] };
+  pickupsAdded: { type: "pickupsAdded"; pickups: readonly ExtraLifePickup[] };
+  pickupsSnapshot: {
+    type: "pickupsSnapshot";
+    pickups: readonly ExtraLifePickup[];
+  };
   scoreUpdated: { type: "scoreUpdated"; score: number };
-  checkpointReached: { type: "checkpointReached"; block: number; y: number };
   motionPreference: { type: "motionPreference"; reduced: boolean };
   audioMuteChanged: { type: "audioMuteChanged"; muted: boolean };
   renderPlayer: {
@@ -125,6 +170,7 @@ export type Events = {
     grounded: boolean;
     alive: boolean;
     fastFalling: boolean;
+    invulnerableTicks: number;
   };
   renderCamera: {
     type: "renderCamera";
@@ -137,6 +183,10 @@ export type Events = {
   renderEnemies: {
     type: "renderEnemies";
     enemies: readonly Enemy[];
+  };
+  renderPickups: {
+    type: "renderPickups";
+    pickups: readonly ExtraLifePickup[];
   };
   renderScore: { type: "renderScore"; score: number };
 };

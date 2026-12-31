@@ -134,3 +134,47 @@ test("honors OS prefers-reduced-motion default and persists manual override", as
     await context.close();
   }
 });
+
+test("Web Audio synth bank survives rapid pause toggles and cue retriggers without errors", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  await page.goto("http://127.0.0.1:4174/");
+  const outcome = await page.evaluate(async () => {
+    const synthUrl = "/src/audio/SynthCues.ts";
+    const mgrUrl = "/src/audio/AudioManager.ts";
+    const { createSynthAudioBank } = (await import(
+      synthUrl
+    )) as typeof import("../../src/audio/SynthCues");
+    const { AudioManager } = (await import(
+      mgrUrl
+    )) as typeof import("../../src/audio/AudioManager");
+    const bank = createSynthAudioBank();
+    const audio = new AudioManager(bank.music, false);
+    audio.activate();
+    for (let i = 0; i < 6; i++) {
+      audio.pause(true);
+      audio.pause(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const musicPlayingAfterToggle = !bank.music.paused;
+    for (let i = 0; i < 5; i++) {
+      audio.play(bank.cues.jump);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const cueActive = !bank.cues.jump.paused;
+    audio.dispose();
+    return {
+      musicPlayingAfterToggle,
+      cueActive,
+      musicPausedAfterDispose: bank.music.paused,
+      cuePausedAfterDispose: bank.cues.jump.paused,
+    };
+  });
+  expect(pageErrors).toEqual([]);
+  expect(outcome.musicPlayingAfterToggle).toBe(true);
+  expect(outcome.cueActive).toBe(true);
+  expect(outcome.musicPausedAfterDispose).toBe(true);
+  expect(outcome.cuePausedAfterDispose).toBe(true);
+});

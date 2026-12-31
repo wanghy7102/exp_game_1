@@ -1,13 +1,15 @@
 import type Phaser from "phaser";
 import { viewport, wallWidthPx } from "../config";
 import type { Enemy, Events, Platform } from "../events/types";
+import { drawBossEnemy } from "./DrawBoss";
 import { palette } from "./palette";
 
 export { palette };
 
 export const spikeHeightPx = 9;
-export const checkpointFlagHeightPx = 32;
-const helmetTopOffsetPx = 5;
+const bossTopMarginPx = 20;
+const patrolTopMarginPx = 4;
+const invulnerabilityBlinkTicks = 4;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
 const brickHeightPx = 20;
@@ -105,20 +107,7 @@ export function drawDangerousPlatform(
   }
 }
 
-/** Draw a stepped metallic steel helmet and red crest atop a helmeted enemy. */
-function drawEnemyHelmet(
-  g: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  width: number,
-) {
-  g.fillStyle(palette.helmetRim).fillRect(x - 1, y + 3, width + 2, 4);
-  g.fillStyle(palette.helmetShell).fillRect(x + 1, y - 2, width - 2, 6);
-  g.fillStyle(palette.helmetHighlight).fillRect(x + 4, y - 1, 6, 3);
-  g.fillStyle(palette.helmetCrest).fillRect(x + width / 2 - 2, y - 5, 4, 4);
-}
-
-/** Draw one patrolling enemy with gold crown or metallic helmet and stride animation. */
+/** Draw one patrolling enemy with gold crown and stride animation. */
 function drawSingleEnemy(
   g: Phaser.GameObjects.Graphics,
   enemy: Enemy,
@@ -137,8 +126,7 @@ function drawSingleEnemy(
     enemy.width,
     enemy.height - 6,
   );
-  if (enemy.kind === "helmet") drawEnemyHelmet(g, x, y, enemy.width);
-  else g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
+  g.fillStyle(palette.enemyCrown).fillRect(x + 1, y, enemy.width - 2, 4);
   const stride = Math.round(enemy.x / 6) % 2 === 0 ? 1 : 0;
   g.fillStyle(palette.enemyShadow)
     .fillRect(x + 3, y + enemy.height - 4 + stride, 6, 4 - stride)
@@ -154,7 +142,7 @@ function drawSingleEnemy(
     .fillRect(x + 18 + shift, y + 8, 4, 4);
 }
 
-/** Draw all visible patrolling enemies with crown or helmet and animated feet. */
+/** Draw all visible patrolling and boss enemies. */
 export function drawEnemies(
   g: Phaser.GameObjects.Graphics,
   enemies: readonly Enemy[],
@@ -165,25 +153,52 @@ export function drawEnemies(
   for (const enemy of enemies) {
     const x = Math.round(enemy.x) + sx;
     const y = Math.round(enemy.y - cameraTop) + sy;
-    if (
-      y + enemy.height < -helmetTopOffsetPx ||
-      y - helmetTopOffsetPx > viewport.height
-    )
+    const topMargin =
+      enemy.kind === "bossBig" || enemy.kind === "bossMid"
+        ? bossTopMarginPx
+        : patrolTopMarginPx;
+    if (y + enemy.height < -topMargin || y - topMargin > viewport.height)
       continue;
-    drawSingleEnemy(g, enemy, x, y);
+    if (enemy.kind === "bossBig" || enemy.kind === "bossMid") {
+      drawBossEnemy(g, enemy, x, y);
+    } else {
+      drawSingleEnemy(g, enemy, x, y);
+    }
   }
 }
 
-/** Draw the player character with visor eyes, shade, and fast-fall trail. */
+/** Draw the golden invulnerability outline (blinking unless reducedMotion is active). */
+function drawRescueAura(
+  g: Phaser.GameObjects.Graphics,
+  player: PlayerFrame,
+  x: number,
+  y: number,
+  reducedMotion: boolean,
+) {
+  if (player.invulnerableTicks <= 0 || !player.alive) return;
+  const blinkOn =
+    Math.floor(player.invulnerableTicks / invulnerabilityBlinkTicks) % 2 === 0;
+  if (!reducedMotion && !blinkOn) return;
+  g.lineStyle(2, palette.rescueAura).strokeRect(
+    x - 2,
+    y - 2,
+    player.width + 4,
+    player.height + 4,
+  );
+}
+
+/** Draw the player character with visor eyes, shade, fast-fall trail, and rescue aura. */
 export function drawPlayer(
   g: Phaser.GameObjects.Graphics,
   player: PlayerFrame,
   cameraTop: number,
   sx: number,
   sy: number,
+  reducedMotion = false,
 ) {
   const x = Math.round(player.x) + sx;
   const y = Math.round(player.y - cameraTop) + sy;
+  drawRescueAura(g, player, x, y, reducedMotion);
   if (player.fastFalling && player.alive) {
     g.fillStyle(palette.playerTuft)
       .fillRect(x + 4, y - 10, 2, 8)
@@ -229,44 +244,6 @@ export function drawWalls(g: Phaser.GameObjects.Graphics, cameraTop: number) {
   g.fillStyle(palette.wallEdge)
     .fillRect(wallWidthPx - 1, 0, 1, height)
     .fillRect(width - wallWidthPx, 0, 1, height);
-}
-
-/** Draw the centered checkpoint flagpole and pennant above a checkpoint deck. */
-function drawCheckpointFlag(
-  g: Phaser.GameObjects.Graphics,
-  poleX: number,
-  deckY: number,
-  activated: boolean,
-) {
-  const poleTop = deckY - checkpointFlagHeightPx;
-  g.fillStyle(palette.flagPole).fillRect(
-    poleX - 1,
-    poleTop,
-    3,
-    checkpointFlagHeightPx,
-  );
-  const flagColor = activated ? palette.flagActive : palette.flagInactive;
-  g.fillStyle(flagColor).fillTriangle(
-    poleX + 2,
-    poleTop,
-    poleX + 20,
-    poleTop + 7,
-    poleX + 2,
-    poleTop + 14,
-  );
-  g.fillStyle(palette.checkpointCap).fillRect(poleX - 2, poleTop - 2, 5, 4);
-}
-
-/** Draw a full-width Normal-styled Checkpoint deck with a centered flagpole on top. */
-export function drawCheckpointPlatform(
-  g: Phaser.GameObjects.Graphics,
-  p: Platform,
-  x: number,
-  y: number,
-  activated: boolean,
-) {
-  drawNormalPlatform(g, p, x, y);
-  drawCheckpointFlag(g, x + Math.round(p.width / 2), y, activated);
 }
 
 /** Draw the bottom danger band once the camera has climbed above the starting floor. */
