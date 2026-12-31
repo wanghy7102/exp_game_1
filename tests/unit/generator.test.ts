@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
-  checkpointIntervalBlocks,
+  extraLifeBounds,
+  extraLifeIntervalBlocks,
   platformDefaults,
   playableMaxX,
   playableMinX,
@@ -9,7 +10,12 @@ import {
   viewport,
 } from "../../src/config";
 import { EventLoop } from "../../src/events/EventLoop";
-import type { Enemy, Events, Platform } from "../../src/events/types";
+import type {
+  Enemy,
+  Events,
+  ExtraLifePickup,
+  Platform,
+} from "../../src/events/types";
 import {
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
@@ -17,19 +23,22 @@ import {
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
 
-/** Generate platforms and enemies for a seed up to the target camera height. */
+/** Generate platforms, enemies, and pickups for a seed up to the target camera height. */
 function generateForSeed(
   seed: number,
   cameraTop = -1920,
-): { platforms: Platform[]; enemies: Enemy[] } {
+): { platforms: Platform[]; enemies: Enemy[]; pickups: ExtraLifePickup[] } {
   const loop = new EventLoop<Events>();
   new PlatformGenerator().connect(loop);
   const platforms: Platform[] = [];
   const enemies: Enemy[] = [];
+  const pickups: ExtraLifePickup[] = [];
   loop.on("platformsReset", (e) => platforms.push(...e.platforms));
   loop.on("platformsAdded", (e) => platforms.push(...e.platforms));
   loop.on("enemiesReset", (e) => enemies.push(...e.enemies));
   loop.on("enemiesAdded", (e) => enemies.push(...e.enemies));
+  loop.on("pickupsReset", (e) => pickups.push(...e.pickups));
+  loop.on("pickupsAdded", (e) => pickups.push(...e.pickups));
   loop.emit({ type: "restart", seed });
   loop.emit({
     type: "cameraUpdated",
@@ -37,7 +46,7 @@ function generateForSeed(
     bottom: cameraTop + viewport.height,
   });
   loop.emit({ type: "spawn" });
-  return { platforms, enemies };
+  return { platforms, enemies, pickups };
 }
 
 describe("PlatformGenerator", () => {
@@ -98,8 +107,8 @@ describe("PlatformGenerator", () => {
         expect(prev.y - curr.y).toBe(blockHeightPx);
         if (
           i >= 2 &&
-          curr.kind !== "checkpoint" &&
-          prev.kind !== "checkpoint"
+          curr.width < playableMaxX - playableMinX &&
+          prev.width < playableMaxX - playableMinX
         ) {
           const prevCenter = prev.x + prev.width / 2;
           const currCenter = curr.x + curr.width / 2;
@@ -179,16 +188,19 @@ describe("PlatformGenerator", () => {
     new PlatformGenerator().connect(loop);
     const platforms: Platform[] = [];
     const enemies: Enemy[] = [];
+    const pickups: ExtraLifePickup[] = [];
     loop.on("platformsReset", (e) => platforms.push(...e.platforms));
     loop.on("platformsAdded", (e) => platforms.push(...e.platforms));
     loop.on("enemiesReset", (e) => enemies.push(...e.enemies));
     loop.on("enemiesAdded", (e) => enemies.push(...e.enemies));
+    loop.on("pickupsReset", (e) => pickups.push(...e.pickups));
+    loop.on("pickupsAdded", (e) => pickups.push(...e.pickups));
     loop.emit({ type: "restart", seed: 42 });
     for (const top of [-256, -640, -1024, -1408, -1920]) {
       loop.emit({ type: "cameraUpdated", top, bottom: top + viewport.height });
       loop.emit({ type: "spawn" });
     }
-    expect({ platforms, enemies }).toEqual(single);
+    expect({ platforms, enemies, pickups }).toEqual(single);
   });
 
   it("clears recentBouncy tracking across restarts on the same generator instance", () => {
@@ -196,28 +208,32 @@ describe("PlatformGenerator", () => {
     new PlatformGenerator().connect(loop);
     let platforms: Platform[] = [];
     let enemies: Enemy[] = [];
+    let pickups: ExtraLifePickup[] = [];
     loop.on("platformsReset", (e) => {
       platforms = [...e.platforms];
     });
     loop.on("enemiesReset", (e) => {
       enemies = [...e.enemies];
     });
+    loop.on("pickupsReset", (e) => {
+      pickups = [...e.pickups];
+    });
     loop.emit({ type: "restart", seed: 99 });
     loop.emit({ type: "cameraUpdated", top: -1920, bottom: -1280 });
     loop.emit({ type: "spawn" });
 
     loop.emit({ type: "restart", seed: 7 });
-    const afterRestart = { platforms, enemies };
+    const afterRestart = { platforms, enemies, pickups };
     const fresh = generateForSeed(7, 0);
     expect(afterRestart).toEqual(fresh);
   });
 
-  it("places full-width checkpoint platforms every 100 blocks with zero hazards or enemies, and matches startBlock respawn", () => {
-    const fullTop = -checkpointIntervalBlocks * 2 * blockHeightPx - 320;
-    const { platforms, enemies } = generateForSeed(77, fullTop);
+  it("places full-width Normal decks with centered Extra-Life Totem pickups every 100 blocks and zero hazards or enemies", () => {
+    const fullTop = -extraLifeIntervalBlocks * 2 * blockHeightPx - 320;
+    const { platforms, enemies, pickups } = generateForSeed(77, fullTop);
     for (const block of [
-      checkpointIntervalBlocks,
-      checkpointIntervalBlocks * 2,
+      extraLifeIntervalBlocks,
+      extraLifeIntervalBlocks * 2,
     ]) {
       const y = startBaselineY - block * blockHeightPx;
       const tierPlatforms = platforms.filter((p) => p.y === y);
@@ -226,45 +242,20 @@ describe("PlatformGenerator", () => {
           x: playableMinX,
           y,
           width: playableMaxX - playableMinX,
-          kind: "checkpoint",
+          kind: "normal",
         }),
       ]);
       expect(enemies.filter((e) => e.y + e.height === y)).toHaveLength(0);
+      const expectedPickupY =
+        y - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx;
+      expect(pickups.filter((p) => p.y === expectedPickupY)).toEqual([
+        expect.objectContaining({
+          x: Math.round((viewport.width - extraLifeBounds.width) / 2),
+          y: expectedPickupY,
+          width: extraLifeBounds.width,
+          height: extraLifeBounds.height,
+        }),
+      ]);
     }
-
-    // Restarting at block 100 preserves the exact platforms above block 100.
-    const loop = new EventLoop<Events>();
-    new PlatformGenerator().connect(loop);
-    let respawnPlatforms: Platform[] = [];
-    loop.on("platformsReset", (e) => {
-      respawnPlatforms = [...e.platforms];
-    });
-    loop.emit({
-      type: "restart",
-      seed: 77,
-      startBlock: checkpointIntervalBlocks,
-    });
-    const checkpointY =
-      startBaselineY - checkpointIntervalBlocks * blockHeightPx;
-    expect(respawnPlatforms[0]).toEqual(
-      expect.objectContaining({
-        x: playableMinX,
-        y: checkpointY,
-        width: playableMaxX - playableMinX,
-        kind: "checkpoint",
-      }),
-    );
-    const fullAbove = platforms
-      .filter(
-        (p) => p.y <= checkpointY && p.y >= (respawnPlatforms.at(-1)?.y ?? 0),
-      )
-      .map(({ x, y, width, kind }) => ({ x, y, width, kind }));
-    const respawnAbove = respawnPlatforms.map(({ x, y, width, kind }) => ({
-      x,
-      y,
-      width,
-      kind,
-    }));
-    expect(respawnAbove).toEqual(fullAbove);
   });
 });

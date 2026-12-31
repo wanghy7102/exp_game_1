@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import {
   blockHeightPx,
+  extraLifeBounds,
   fixedStepSeconds,
   playerBounds,
   startBaselineY,
@@ -8,11 +9,9 @@ import {
   wallWidthPx,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Enemy, Events, Platform } from "../events/types";
+import type { Enemy, Events, ExtraLifePickup, Platform } from "../events/types";
 import {
-  checkpointFlagHeightPx,
   drawBouncyPlatform,
-  drawCheckpointPlatform,
   drawDangerEdge,
   drawDangerousPlatform,
   drawEnemies,
@@ -23,6 +22,7 @@ import {
   palette,
   type PlayerFrame,
 } from "./DrawPrimitives";
+import { drawExtraLifePickups } from "./DrawTotem";
 import { VisualEffects } from "./Effects";
 
 const majorBlockInterval = 5;
@@ -35,9 +35,11 @@ const labelPoolSize = 4;
  */
 export class GameRenderer {
   private cameraTop = 0;
-  private checkpointBlock = 0;
   private platforms: readonly Platform[] = [];
   private enemies: readonly Enemy[] = [];
+  private pickups: readonly ExtraLifePickup[] = [];
+  private reducedMotion = false;
+  private animTicks = 0;
   private readonly effects = new VisualEffects();
   private labels: Phaser.GameObjects.Text[] = [];
   private lastPlayerCenterX = viewport.width / 2;
@@ -74,38 +76,60 @@ export class GameRenderer {
     );
   }
 
+  /** Play jump dust particles under the player's feet. */
+  private onPlayerJumped(x: number, y: number) {
+    this.effects.burst(
+      x + playerBounds.width / 2,
+      y + playerBounds.height,
+      palette.dust,
+      4,
+      70,
+    );
+  }
+
+  /** Play spring flash and burst on Bouncy pad launch. */
+  private onPlayerBounced(id: number, top: number) {
+    this.effects.triggerBounce(id);
+    this.effects.burst(this.lastPlayerCenterX, top, palette.bouncyCap, 6, 95);
+  }
+
+  /** Play golden burst and shake on Extra-Life Totem rescue. */
+  private onPlayerRescued(x: number, y: number) {
+    const cx = x + playerBounds.width / 2;
+    const cy = y + playerBounds.height / 2;
+    this.effects.shake(5, 10);
+    this.effects.burst(cx, cy, palette.totemHighlight, 14, 150);
+  }
+
   /** Connect motion preferences and gameplay fact events to VisualEffects. */
   private subscribeEffects(loop: EventLoop<Events>) {
     const fx = this.effects;
+    const halfTotemW = extraLifeBounds.width / 2;
+    const halfTotemH = extraLifeBounds.height / 2;
     return combineUnsubscribes([
-      loop.on("motionPreference", ({ reduced }) =>
-        fx.setReducedMotion(reduced),
-      ),
-      loop.on("restart", ({ startBlock }) => {
-        this.checkpointBlock = startBlock ?? 0;
+      loop.on("motionPreference", ({ reduced }) => {
+        this.reducedMotion = reduced;
+        fx.setReducedMotion(reduced);
+      }),
+      loop.on("restart", () => {
+        this.animTicks = 0;
         fx.reset();
       }),
-      loop.on("checkpointReached", ({ block, y }) => {
-        this.checkpointBlock = block;
-        fx.burst(viewport.width / 2, y - 16, palette.checkpointCap, 12, 130);
+      loop.on("extraLifeCollected", ({ x, y }) =>
+        fx.burst(x + halfTotemW, y + halfTotemH, palette.totemGold, 12, 130),
+      ),
+      loop.on("playerRescued", ({ x, y }) => this.onPlayerRescued(x, y)),
+      loop.on("advance", () => {
+        this.animTicks++;
+        fx.step(fixedStepSeconds);
       }),
-      loop.on("advance", () => fx.step(fixedStepSeconds)),
       loop.on("playerMoved", ({ x, width }) => {
         this.lastPlayerCenterX = x + width / 2;
       }),
-      loop.on("playerJumped", ({ x, y }) =>
-        fx.burst(
-          x + playerBounds.width / 2,
-          y + playerBounds.height,
-          palette.dust,
-          4,
-          70,
-        ),
+      loop.on("playerJumped", ({ x, y }) => this.onPlayerJumped(x, y)),
+      loop.on("playerBounced", ({ platformId, platformTop }) =>
+        this.onPlayerBounced(platformId, platformTop),
       ),
-      loop.on("playerBounced", ({ platformId, platformTop }) => {
-        fx.triggerBounce(platformId);
-        fx.burst(this.lastPlayerCenterX, platformTop, palette.bouncyCap, 6, 95);
-      }),
       loop.on("enemyStomped", ({ enemyTop, enemyKind }) =>
         this.onEnemyStomped(enemyTop, enemyKind),
       ),
@@ -127,6 +151,9 @@ export class GameRenderer {
       }),
       loop.on("renderEnemies", ({ enemies }) => {
         this.enemies = enemies;
+      }),
+      loop.on("renderPickups", ({ pickups }) => {
+        this.pickups = pickups;
       }),
       loop.on("renderPlayer", (player) => this.drawFrame(graphics, player)),
     ]);
@@ -160,8 +187,26 @@ export class GameRenderer {
     drawMasonryBackdrop(graphics, this.cameraTop);
     this.drawAltitudeLines(graphics);
     this.drawPlatforms(graphics, shake.x, shake.y);
+    const bobPx = this.reducedMotion
+      ? 0
+      : Math.round(Math.sin(this.animTicks / 10) * 3);
+    drawExtraLifePickups(
+      graphics,
+      this.pickups,
+      this.cameraTop,
+      shake.x,
+      shake.y,
+      bobPx,
+    );
     drawEnemies(graphics, this.enemies, this.cameraTop, shake.x, shake.y);
-    drawPlayer(graphics, player, this.cameraTop, shake.x, shake.y);
+    drawPlayer(
+      graphics,
+      player,
+      this.cameraTop,
+      shake.x,
+      shake.y,
+      this.reducedMotion,
+    );
     this.drawParticles(graphics, shake.x, shake.y);
     drawWalls(graphics, this.cameraTop);
     if (this.cameraTop < 0) drawDangerEdge(graphics);
@@ -216,22 +261,10 @@ export class GameRenderer {
   ) {
     for (const platform of this.platforms) {
       const screenY = Math.round(platform.y - this.cameraTop) + sy;
-      if (
-        screenY + platform.height < -(checkpointFlagHeightPx + 2) ||
-        screenY - (checkpointFlagHeightPx + 2) > viewport.height
-      )
+      if (screenY + platform.height < -12 || screenY - 12 > viewport.height)
         continue;
       const x = platform.x + sx;
-      if (platform.kind === "checkpoint") {
-        const block = Math.round((startBaselineY - platform.y) / blockHeightPx);
-        drawCheckpointPlatform(
-          graphics,
-          platform,
-          x,
-          screenY,
-          block <= this.checkpointBlock,
-        );
-      } else if (platform.kind === "bouncy")
+      if (platform.kind === "bouncy")
         drawBouncyPlatform(
           graphics,
           platform,

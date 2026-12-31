@@ -8,8 +8,18 @@ export const fixedStepSeconds = 1 / ticksPerSecond;
 /** Vertical distance in pixels representing one scored climbing block. */
 export const blockHeightPx = 64;
 
-/** Vertical interval in blocks between full-width checkpoint platforms. */
-export const checkpointIntervalBlocks = 100;
+/** Vertical interval in blocks between full-width extra-life totem decks. */
+export const extraLifeIntervalBlocks = 100;
+
+/** Floating Extra-Life Totem pickup dimensions and deck hover clearance in pixels. */
+export const extraLifeBounds = {
+  width: 22,
+  height: 22,
+  hoverOffsetPx: 8,
+} as const;
+
+/** Post-rescue invulnerability duration in fixed 60 Hz ticks (2.0 s). */
+export const rescueInvulnerabilityTicks = 120;
 
 /** World Y coordinate of the starting base floor top (Y increases downward). */
 export const startBaselineY = 560;

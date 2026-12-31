@@ -1,9 +1,9 @@
 import {
-  blockHeightPx,
   fixedStepSeconds,
   maxPlayerX,
   minPlayerX,
   playerBounds,
+  rescueInvulnerabilityTicks,
   startBaselineY,
   viewport,
 } from "../config";
@@ -49,12 +49,14 @@ export class Player {
   private jumpCutApplied = false;
   private hasClimbed = false;
   private alive = true;
+  private extraLives = 0;
+  private invulnerableTicks = 0;
   private input: InputSnapshot = emptyInput;
 
   /** Subscribe to simulation lifecycle, input, movement, resolution, and render. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", ({ startBlock }) => this.reset(startBlock ?? 0)),
+      loop.on("restart", () => this.reset(loop)),
       loop.on("inputState", (snapshot) => this.applyInput(snapshot)),
       loop.on("move", () => this.step(loop)),
       loop.on("playerLanded", ({ platformTop }) =>
@@ -66,15 +68,17 @@ export class Player {
       loop.on("enemyStomped", ({ enemyTop }) =>
         this.bounce(loop, enemyTop, stompBounceVelocityPxPerSec, true),
       ),
+      loop.on("extraLifeCollected", () => this.collectExtraLife(loop)),
+      loop.on("playerRescued", ({ x, y }) => this.rescue(loop, x, y)),
       loop.on("playerDied", () => this.die()),
       loop.on("render", () => this.emitRender(loop)),
     ]);
   }
 
-  /** Reset player state centered on the starting floor or checkpoint platform. */
-  private reset(startBlock: number) {
+  /** Reset player state centered on the starting floor with zero extra lives. */
+  private reset(loop: EventLoop<Events>) {
     this.x = (viewport.width - playerBounds.width) / 2;
-    this.y = startBaselineY - startBlock * blockHeightPx - playerBounds.height;
+    this.y = startBaselineY - playerBounds.height;
     this.prevY = this.y;
     this.vx = 0;
     this.vy = 0;
@@ -82,9 +86,35 @@ export class Player {
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = false;
-    this.hasClimbed = startBlock > 0;
+    this.hasClimbed = false;
     this.alive = true;
+    this.extraLives = 0;
+    this.invulnerableTicks = 0;
     this.input = emptyInput;
+    loop.emit({ type: "livesUpdated", lives: 0 });
+  }
+
+  /** Increment held extra lives when the player touches a totem pickup. */
+  private collectExtraLife(loop: EventLoop<Events>) {
+    this.extraLives++;
+    loop.emit({ type: "livesUpdated", lives: this.extraLives });
+  }
+
+  /** Spend one extra life to place the player safely with brief invulnerability. */
+  private rescue(loop: EventLoop<Events>, x: number, y: number) {
+    this.extraLives = Math.max(0, this.extraLives - 1);
+    this.x = x;
+    this.y = y;
+    this.prevY = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.grounded = true;
+    this.coyoteTicks = coyoteDurationTicks;
+    this.jumpBufferTicks = 0;
+    this.jumpCutApplied = false;
+    this.invulnerableTicks = rescueInvulnerabilityTicks;
+    loop.emit({ type: "livesUpdated", lives: this.extraLives });
+    this.emitSettled(loop);
   }
 
   /** Store the latest input snapshot, buffer fresh jump presses, and cut rising hops. */
@@ -108,6 +138,9 @@ export class Player {
   /** Advance one fixed 60 Hz physics tick and emit playerMoved. */
   private step(loop: EventLoop<Events>) {
     if (!this.alive) return;
+    // Sample invulnerability before decrementing so all rescueInvulnerabilityTicks are protected.
+    const invulnerable = this.invulnerableTicks > 0;
+    if (this.invulnerableTicks > 0) this.invulnerableTicks--;
     this.tryJump(loop);
     if (!this.grounded && this.coyoteTicks > 0) this.coyoteTicks--;
     if (this.jumpBufferTicks > 0) this.jumpBufferTicks--;
@@ -128,6 +161,8 @@ export class Player {
       hasClimbed: this.hasClimbed,
       alive: this.alive,
       fastFalling,
+      invulnerable,
+      extraLives: this.extraLives,
     });
   }
 
@@ -199,15 +234,7 @@ export class Player {
     this.grounded = true;
     this.coyoteTicks = coyoteDurationTicks;
     this.jumpCutApplied = false;
-    loop.emit({
-      type: "playerSettled",
-      x: this.x,
-      y: this.y,
-      height: playerBounds.height,
-      vy: this.vy,
-      grounded: this.grounded,
-      alive: this.alive,
-    });
+    this.emitSettled(loop);
   }
 
   /** Launch player upward from a Bouncy pad or enemy stomp. */
@@ -224,6 +251,11 @@ export class Player {
     this.jumpBufferTicks = 0;
     this.jumpCutApplied = lockJumpCut;
     this.hasClimbed = true;
+    this.emitSettled(loop);
+  }
+
+  /** Emit the settled position snapshot after landing, bounce, or rescue. */
+  private emitSettled(loop: EventLoop<Events>) {
     loop.emit({
       type: "playerSettled",
       x: this.x,
@@ -255,6 +287,7 @@ export class Player {
       grounded: this.grounded,
       alive: this.alive,
       fastFalling: !this.grounded && this.input.fastFall,
+      invulnerableTicks: this.invulnerableTicks,
     });
   }
 }

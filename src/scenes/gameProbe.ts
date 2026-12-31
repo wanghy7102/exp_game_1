@@ -12,7 +12,14 @@ export function readProbeSeed(): number | undefined {
 /** Read an optional static fixture layout name on the browser-test server only. */
 export function readProbeFixture(): FixtureMode | undefined {
   const raw = new URLSearchParams(location.search).get("fixture");
-  if (raw === "bouncy" || raw === "dangerous" || raw === "stomp") return raw;
+  if (
+    raw === "bouncy" ||
+    raw === "dangerous" ||
+    raw === "stomp" ||
+    raw === "extraLife"
+  ) {
+    return raw;
+  }
   return undefined;
 }
 
@@ -25,11 +32,53 @@ const probeDatasetKeys = [
   "deathReason",
   "stomps",
   "bounces",
+  "lives",
+  "rescues",
 ] as const;
 
 /** Clear all probe-managed data attributes from the canvas element. */
 function clearProbeDataset(canvas: HTMLCanvasElement) {
   for (const key of probeDatasetKeys) delete canvas.dataset[key];
+}
+
+/** Subscribe probe dataset listeners to gameplay and render events. */
+function bindProbeListeners(
+  loop: EventLoop<Events>,
+  canvas: HTMLCanvasElement,
+  getScreen: () => string,
+) {
+  const bump = (key: "bounces" | "stomps" | "rescues") => {
+    canvas.dataset[key] = String(Number(canvas.dataset[key] ?? 0) + 1);
+  };
+  return combineUnsubscribes([
+    loop.on("restart", () => {
+      delete canvas.dataset.deathReason;
+      canvas.dataset.stomps = "0";
+      canvas.dataset.bounces = "0";
+      canvas.dataset.lives = "0";
+      canvas.dataset.rescues = "0";
+    }),
+    loop.on("livesUpdated", ({ lives }) => {
+      canvas.dataset.lives = String(lives);
+    }),
+    loop.on("playerRescued", () => bump("rescues")),
+    loop.on("renderPlayer", ({ x, y }) => {
+      canvas.dataset.screen = getScreen();
+      canvas.dataset.playerX = String(Math.round(x));
+      canvas.dataset.playerY = String(Math.round(y));
+    }),
+    loop.on("renderCamera", ({ top }) => {
+      canvas.dataset.cameraTop = String(Math.round(top));
+    }),
+    loop.on("renderScore", ({ score }) => {
+      canvas.dataset.score = String(score);
+    }),
+    loop.on("playerBounced", () => bump("bounces")),
+    loop.on("enemyStomped", () => bump("stomps")),
+    loop.on("playerDied", ({ reason }) => {
+      canvas.dataset.deathReason = reason;
+    }),
+  ]);
 }
 
 /**
@@ -42,33 +91,7 @@ export function gameProbe(
   getScreen: () => string,
 ) {
   canvas.dataset.screen = getScreen();
-  const off = combineUnsubscribes([
-    loop.on("restart", () => {
-      delete canvas.dataset.deathReason;
-      canvas.dataset.stomps = "0";
-      canvas.dataset.bounces = "0";
-    }),
-    loop.on("renderPlayer", ({ x, y }) => {
-      canvas.dataset.screen = getScreen();
-      canvas.dataset.playerX = String(Math.round(x));
-      canvas.dataset.playerY = String(Math.round(y));
-    }),
-    loop.on("renderCamera", ({ top }) => {
-      canvas.dataset.cameraTop = String(Math.round(top));
-    }),
-    loop.on("renderScore", ({ score }) => {
-      canvas.dataset.score = String(score);
-    }),
-    loop.on("playerBounced", () => {
-      canvas.dataset.bounces = String(Number(canvas.dataset.bounces ?? 0) + 1);
-    }),
-    loop.on("enemyStomped", () => {
-      canvas.dataset.stomps = String(Number(canvas.dataset.stomps ?? 0) + 1);
-    }),
-    loop.on("playerDied", ({ reason }) => {
-      canvas.dataset.deathReason = reason;
-    }),
-  ]);
+  const off = bindProbeListeners(loop, canvas, getScreen);
   return () => {
     off();
     clearProbeDataset(canvas);

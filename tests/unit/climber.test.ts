@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
   cameraConfig,
-  checkpointIntervalBlocks,
   platformDefaults,
   playerBounds,
+  rescueInvulnerabilityTicks,
   startBaselineY,
   viewport,
 } from "../../src/config";
@@ -180,6 +180,8 @@ describe("Climber core loop", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "collide" });
     loop.emit({ type: "resolve" });
@@ -301,52 +303,53 @@ describe("Climber core loop", () => {
     expect(score).toBe(1);
   });
 
-  it("emits checkpointReached every 100 blocks and respawns on top of the checkpoint platform", () => {
+  it("collects Extra-Life Totems, rescues onto the nearest safe ledge below with invulnerability, and preserves score", () => {
     const loop = new EventLoop<Events>();
     connectClimberWorld(loop);
     let score = 0;
-    const checkpoints: Events["checkpointReached"][] = [];
+    let lives = 0;
+    let died = false;
+    const rescues: Events["playerRescued"][] = [];
     let player: Events["renderPlayer"] | undefined;
-    let camera: Events["renderCamera"] | undefined;
-    let platforms: readonly Platform[] = [];
     loop.on("scoreUpdated", (e) => {
       score = e.score;
     });
-    loop.on("checkpointReached", (e) => checkpoints.push(e));
+    loop.on("livesUpdated", (e) => {
+      lives = e.lives;
+    });
+    loop.on("playerRescued", (e) => rescues.push(e));
+    loop.on("playerDied", () => {
+      died = true;
+    });
     loop.on("renderPlayer", (e) => {
       player = e;
     });
-    loop.on("renderCamera", (e) => {
-      camera = e;
-    });
-    loop.on("renderPlatforms", (e) => {
-      platforms = e.platforms;
-    });
+    loop.on("input", () =>
+      loop.emit({
+        type: "inputState",
+        left: false,
+        right: false,
+        jumpHeld: true,
+        jumpPressed: true,
+        fastFall: false,
+      }),
+    );
 
-    const cpBlock = checkpointIntervalBlocks;
-    loop.emit({ type: "restart", seed: 42 });
-    const cpY = startBaselineY - cpBlock * blockHeightPx;
-    loop.emit({
-      type: "playerSettled",
-      x: 100,
-      y: cpY - playerBounds.height,
-      height: playerBounds.height,
-      vy: 0,
-      grounded: true,
-      alive: true,
-    });
-    loop.emit({ type: "score" });
-    expect(score).toBe(cpBlock);
-    expect(checkpoints).toEqual([
-      { type: "checkpointReached", block: cpBlock, y: cpY },
-    ]);
-
-    loop.emit({ type: "restart", seed: 42, startBlock: cpBlock });
+    loop.emit({ type: "restart", seed: 1, fixture: "extraLife" });
+    expect(lives).toBe(0);
+    // Jump through the floating pickup and into the spike right above it.
+    for (let i = 0; i < 30 && rescues.length === 0; i++) {
+      loop.emit({ type: "advance" });
+    }
     loop.emitPhases({ type: "render" });
-    expect(score).toBe(cpBlock);
-    expect(player?.y).toBe(cpY - playerBounds.height);
-    expect(camera?.top).toBe(-cpBlock * blockHeightPx);
-    expect(platforms[0]?.kind).toBe("checkpoint");
-    expect(platforms[0]?.y).toBe(cpY);
+    expect(died).toBe(false);
+    expect(rescues).toHaveLength(1);
+    expect(rescues[0]?.reason).toBe("spike");
+    expect(lives).toBe(0);
+    expect(player?.y).toBe(
+      startBaselineY - blockHeightPx - playerBounds.height,
+    );
+    expect(player?.invulnerableTicks).toBe(rescueInvulnerabilityTicks);
+    expect(score).toBeGreaterThanOrEqual(1);
   });
 });

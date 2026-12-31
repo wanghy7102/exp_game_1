@@ -6,8 +6,8 @@ import { palette } from "./palette";
 export { palette };
 
 export const spikeHeightPx = 9;
-export const checkpointFlagHeightPx = 32;
 const helmetTopOffsetPx = 5;
+const invulnerabilityBlinkTicks = 4;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
 const brickHeightPx = 20;
@@ -174,16 +174,38 @@ export function drawEnemies(
   }
 }
 
-/** Draw the player character with visor eyes, shade, and fast-fall trail. */
+/** Draw the golden invulnerability outline (blinking unless reducedMotion is active). */
+function drawRescueAura(
+  g: Phaser.GameObjects.Graphics,
+  player: PlayerFrame,
+  x: number,
+  y: number,
+  reducedMotion: boolean,
+) {
+  if (player.invulnerableTicks <= 0 || !player.alive) return;
+  const blinkOn =
+    Math.floor(player.invulnerableTicks / invulnerabilityBlinkTicks) % 2 === 0;
+  if (!reducedMotion && !blinkOn) return;
+  g.lineStyle(2, palette.rescueAura).strokeRect(
+    x - 2,
+    y - 2,
+    player.width + 4,
+    player.height + 4,
+  );
+}
+
+/** Draw the player character with visor eyes, shade, fast-fall trail, and rescue aura. */
 export function drawPlayer(
   g: Phaser.GameObjects.Graphics,
   player: PlayerFrame,
   cameraTop: number,
   sx: number,
   sy: number,
+  reducedMotion = false,
 ) {
   const x = Math.round(player.x) + sx;
   const y = Math.round(player.y - cameraTop) + sy;
+  drawRescueAura(g, player, x, y, reducedMotion);
   if (player.fastFalling && player.alive) {
     g.fillStyle(palette.playerTuft)
       .fillRect(x + 4, y - 10, 2, 8)
@@ -229,44 +251,6 @@ export function drawWalls(g: Phaser.GameObjects.Graphics, cameraTop: number) {
   g.fillStyle(palette.wallEdge)
     .fillRect(wallWidthPx - 1, 0, 1, height)
     .fillRect(width - wallWidthPx, 0, 1, height);
-}
-
-/** Draw the centered checkpoint flagpole and pennant above a checkpoint deck. */
-function drawCheckpointFlag(
-  g: Phaser.GameObjects.Graphics,
-  poleX: number,
-  deckY: number,
-  activated: boolean,
-) {
-  const poleTop = deckY - checkpointFlagHeightPx;
-  g.fillStyle(palette.flagPole).fillRect(
-    poleX - 1,
-    poleTop,
-    3,
-    checkpointFlagHeightPx,
-  );
-  const flagColor = activated ? palette.flagActive : palette.flagInactive;
-  g.fillStyle(flagColor).fillTriangle(
-    poleX + 2,
-    poleTop,
-    poleX + 20,
-    poleTop + 7,
-    poleX + 2,
-    poleTop + 14,
-  );
-  g.fillStyle(palette.checkpointCap).fillRect(poleX - 2, poleTop - 2, 5, 4);
-}
-
-/** Draw a full-width Normal-styled Checkpoint deck with a centered flagpole on top. */
-export function drawCheckpointPlatform(
-  g: Phaser.GameObjects.Graphics,
-  p: Platform,
-  x: number,
-  y: number,
-  activated: boolean,
-) {
-  drawNormalPlatform(g, p, x, y);
-  drawCheckpointFlag(g, x + Math.round(p.width / 2), y, activated);
 }
 
 /** Draw the bottom danger band once the camera has climbed above the starting floor. */

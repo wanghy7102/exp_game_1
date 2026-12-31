@@ -13,7 +13,7 @@
   - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
   - **Helmeted enemy (rare):** same body/eyes plus metallic steel helmet `#9fb3c8`, specular highlight `#e6f0fa`, dark rim `#4b5d73`, red top crest `#ff6b6b`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
-  - **Checkpoint deck & flag:** Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), pole `#dbe9f7`, finial `#ffd166`, inactive pennant `#5c85b8`, active pennant `#62f5a9`
+  - **Extra-Life Totem deck & pickup:** Full-width Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), floating golden winged totem (`#ffd166` body, `#fff3b0` highlight, `#c28a1d` shadow, `#72ebd9` player-colored core gem)
   - Rising bottom danger edge: `#4d1720` band / `#ff6b6b` line
   - Dust particles: `#b7cde4`
 

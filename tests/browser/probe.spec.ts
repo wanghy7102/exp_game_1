@@ -45,6 +45,17 @@ test("browser-test fixtures verify bouncy, dangerous, and stomp outcomes", async
   await expect(page.locator("#screen-gameover")).toBeVisible();
   await page.keyboard.up("KeyW");
 
+  await page.goto("http://127.0.0.1:4174/?fixture=extraLife");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.locator("#hud-lives-value")).toHaveText("0");
+  await page.keyboard.down("KeyW");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-rescues")))
+    .toBeGreaterThanOrEqual(1);
+  await page.keyboard.up("KeyW");
+  await expect(page.locator("#screen-playing")).toBeVisible();
+  await expect(page.locator("#hud-lives-value")).toHaveText("0");
+
   await page.goto("http://127.0.0.1:4174/?fixture=stomp");
   await page.getByRole("button", { name: "Play" }).click();
   await page.keyboard.down("KeyW");

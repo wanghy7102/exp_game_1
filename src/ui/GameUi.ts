@@ -6,8 +6,8 @@ export interface GameDom {
   readonly panels: ReadonlyMap<Screen, HTMLElement>;
   readonly hudScore: HTMLElement;
   readonly hudBest: HTMLElement;
-  readonly hudCheckpoint: HTMLElement;
-  readonly hudCheckpointValue: HTMLElement;
+  readonly hudLives: HTMLElement;
+  readonly hudLivesValue: HTMLElement;
   readonly titleBest: HTMLElement;
   readonly finalScore: HTMLElement;
   readonly newBestBadge: HTMLElement;
@@ -17,7 +17,6 @@ export interface GameDom {
   readonly resumeButton: HTMLButtonElement;
   readonly pausedRestartButton: HTMLButtonElement;
   readonly pausedTitleButton: HTMLButtonElement;
-  readonly gameoverCheckpointButton: HTMLButtonElement;
   readonly gameoverRestartButton: HTMLButtonElement;
   readonly gameoverTitleButton: HTMLButtonElement;
   readonly muteButtons: readonly HTMLButtonElement[];
@@ -62,8 +61,8 @@ export function queryGameDom(): GameDom {
     ]),
     hudScore: byId("hud-score"),
     hudBest: byId("hud-best"),
-    hudCheckpoint: byId("hud-checkpoint"),
-    hudCheckpointValue: byId("hud-checkpoint-value"),
+    hudLives: byId("hud-lives"),
+    hudLivesValue: byId("hud-lives-value"),
     titleBest: byId("title-best"),
     finalScore: byId("final-score"),
     newBestBadge: byId("new-best"),
@@ -73,7 +72,6 @@ export function queryGameDom(): GameDom {
     resumeButton: buttonById("btn-resume"),
     pausedRestartButton: buttonById("btn-restart-paused"),
     pausedTitleButton: buttonById("btn-title-paused"),
-    gameoverCheckpointButton: buttonById("btn-checkpoint-gameover"),
     gameoverRestartButton: buttonById("btn-restart-gameover"),
     gameoverTitleButton: buttonById("btn-title-gameover"),
     muteButtons: [
@@ -112,14 +110,10 @@ export function syncMotionButtons(dom: GameDom, reduced: boolean) {
   }
 }
 
-/** Update checkpoint HUD badge and Game Over Continue button visibility. */
-export function syncCheckpointUi(dom: GameDom, block: number) {
-  const active = block > 0;
-  dom.hudCheckpoint.hidden = !active;
-  dom.hudCheckpointValue.textContent = String(block);
-  dom.gameoverCheckpointButton.hidden = !active;
-  dom.gameoverCheckpointButton.textContent = `Continue (Block ${block})`;
-  dom.gameoverRestartButton.classList.toggle("secondary", active);
+/** Update the Extra-Life Totem HUD counter and active gold highlight. */
+export function syncLivesUi(dom: GameDom, lives: number) {
+  dom.hudLivesValue.textContent = String(lives);
+  dom.hudLives.classList.toggle("has-lives", lives > 0);
 }
 
 /** Update visible best-score badges on Title and Playing HUD. */

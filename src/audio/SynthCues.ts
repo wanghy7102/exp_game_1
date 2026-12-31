@@ -1,5 +1,13 @@
 export type CueName =
-  "jump" | "bounce" | "land" | "stomp" | "best" | "checkpoint" | "die" | "ui";
+  | "jump"
+  | "bounce"
+  | "land"
+  | "stomp"
+  | "best"
+  | "extraLife"
+  | "rescue"
+  | "die"
+  | "ui";
 
 export type Waveform = "sine" | "square" | "triangle";
 
@@ -135,12 +143,19 @@ const cueSpecs: Record<CueName, ToneSpec> = {
     volume: 0.24,
     wave: "sine",
   },
-  checkpoint: {
+  extraLife: {
     startHz: 440,
     endHz: 880,
     durationSec: 0.28,
     volume: 0.24,
     wave: "triangle",
+  },
+  rescue: {
+    startHz: 330,
+    endHz: 990,
+    durationSec: 0.34,
+    volume: 0.28,
+    wave: "sine",
   },
   die: {
     startHz: 300,
@@ -180,10 +195,11 @@ export function createSynthAudioBank(): {
       land: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.land)), 0.6),
       stomp: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.stomp)), 0.75),
       best: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.best)), 0.8),
-      checkpoint: makeAudio(
-        encodeWavDataUrl(synthesizeTone(cueSpecs.checkpoint)),
+      extraLife: makeAudio(
+        encodeWavDataUrl(synthesizeTone(cueSpecs.extraLife)),
         0.85,
       ),
+      rescue: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.rescue)), 0.9),
       die: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.die)), 0.8),
       ui: makeAudio(encodeWavDataUrl(synthesizeTone(cueSpecs.ui)), 0.5),
     },

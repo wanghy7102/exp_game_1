@@ -5,7 +5,7 @@ import {
   onClick,
   renderRankingList,
   syncBestScore,
-  syncCheckpointUi,
+  syncLivesUi,
   type GameDom,
   type Screen,
 } from "./GameUi";
@@ -13,7 +13,6 @@ import {
 export interface UiHandlers {
   readonly setScreen: (screen: Screen) => void;
   readonly startRun: () => void;
-  readonly continueCheckpoint: () => void;
   readonly togglePause: () => void;
   readonly resume: () => void;
   readonly goTitle: () => void;
@@ -57,7 +56,6 @@ function bindPanelButtons(dom: GameDom, h: UiHandlers) {
     onClick(dom.pauseButton, h.togglePause),
     onClick(dom.resumeButton, h.resume),
     onClick(dom.pausedRestartButton, h.startRun),
-    onClick(dom.gameoverCheckpointButton, h.continueCheckpoint),
     onClick(dom.gameoverRestartButton, h.startRun),
     onClick(dom.pausedTitleButton, h.goTitle),
     onClick(dom.gameoverTitleButton, h.goTitle),
@@ -85,11 +83,11 @@ export function wireUiAndRanking(
     () => {
       disposed = true;
     },
-    loop.on("restart", ({ startBlock }) => {
+    loop.on("restart", () => {
       syncBestScore(dom, handlers.getBest());
-      syncCheckpointUi(dom, startBlock ?? 0);
+      syncLivesUi(dom, 0);
     }),
-    loop.on("checkpointReached", ({ block }) => syncCheckpointUi(dom, block)),
+    loop.on("livesUpdated", ({ lives }) => syncLivesUi(dom, lives)),
     loop.on("scoreUpdated", ({ score }) => {
       latestScore = score;
       dom.hudScore.textContent = String(score);

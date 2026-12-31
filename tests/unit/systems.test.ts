@@ -9,10 +9,18 @@ import {
 } from "../../src/config";
 import { CameraState } from "../../src/entities/CameraState";
 import { EnemyManager } from "../../src/entities/EnemyManager";
+import { PickupManager } from "../../src/entities/PickupManager";
+import { Player } from "../../src/entities/Player";
 import { EventLoop } from "../../src/events/EventLoop";
-import type { Enemy, Events, Platform } from "../../src/events/types";
+import type {
+  Enemy,
+  Events,
+  ExtraLifePickup,
+  Platform,
+} from "../../src/events/types";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
+import { findRescuePosition } from "../../src/game/RescuePosition";
 
 /** Build a bare CollisionResolver harness for tie-breaking unit tests. */
 function createCollisionHarness() {
@@ -20,6 +28,12 @@ function createCollisionHarness() {
   new CollisionResolver().connect(loop);
   const outcomes: string[] = [];
   loop.on("playerDied", ({ reason }) => outcomes.push(`died:${reason}`));
+  loop.on("playerRescued", ({ reason, livesRemaining }) =>
+    outcomes.push(`rescue:${reason}:${livesRemaining}`),
+  );
+  loop.on("extraLifeCollected", ({ pickupId, lives }) =>
+    outcomes.push(`pickup:${pickupId}:${lives}`),
+  );
   loop.on("enemyStomped", ({ enemyId }) => outcomes.push(`stomp:${enemyId}`));
   loop.on("playerBounced", ({ platformId }) =>
     outcomes.push(`bounce:${platformId}`),
@@ -40,9 +54,11 @@ function createCollisionHarness() {
       player: Events["playerMoved"],
       platforms: readonly Platform[],
       enemies: readonly Enemy[],
+      pickups: readonly ExtraLifePickup[] = [],
     ) {
       loop.emit({ type: "platformsSnapshot", platforms });
       loop.emit({ type: "enemiesSnapshot", enemies });
+      loop.emit({ type: "pickupsSnapshot", pickups });
       loop.emit(player);
       loop.emit({ type: "collide" });
       loop.emit({ type: "resolve" });
@@ -84,6 +100,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [baseEnemy],
@@ -104,6 +122,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [baseEnemy],
@@ -124,6 +144,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [
         {
@@ -155,6 +177,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [helmetEnemy],
@@ -175,6 +199,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: true,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [helmetEnemy],
@@ -195,6 +221,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: true,
+        invulnerable: false,
+        extraLives: 0,
       },
       [],
       [helmetEnemy],
@@ -215,6 +243,8 @@ describe("M2 systems", () => {
         hasClimbed: true,
         alive: true,
         fastFalling: true,
+        invulnerable: false,
+        extraLives: 0,
       },
       [
         {
@@ -305,6 +335,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "scoreUpdated", score: 60 });
     for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
@@ -323,6 +355,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "camera" });
     const peakTop = top;
@@ -341,6 +375,8 @@ describe("M2 systems", () => {
       hasClimbed: true,
       alive: true,
       fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
     });
     loop.emit({ type: "camera" });
     expect(top).toBe(peakTop);
@@ -397,5 +433,285 @@ describe("M2 systems", () => {
     });
     loop.emit({ type: "spawn" });
     expect(snapshot).toHaveLength(0);
+  });
+
+  it("removes collected Extra-Life pickups and culls pickups below the camera", () => {
+    const loop = new EventLoop<Events>();
+    new PickupManager().connect(loop);
+    let snapshot: readonly ExtraLifePickup[] = [];
+    loop.on("pickupsSnapshot", ({ pickups }) => {
+      snapshot = pickups;
+    });
+    loop.emit({
+      type: "pickupsReset",
+      pickups: [
+        { id: 1, x: 100, y: 500, width: 22, height: 22 },
+        { id: 2, x: 100, y: -400, width: 22, height: 22 },
+      ],
+    });
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 2,
+      x: 100,
+      y: -400,
+      lives: 1,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot.map((p) => p.id)).toEqual([1]);
+
+    loop.emit({
+      type: "cameraUpdated",
+      top: -1000,
+      bottom: -1000 + viewport.height,
+    });
+    loop.emit({ type: "spawn" });
+    expect(snapshot).toHaveLength(0);
+  });
+
+  it("rescues on spike, enemy, or fall with extra lives, handles same-tick pickup, and ignores hurts while invulnerable", () => {
+    const safeLedge: Platform = {
+      id: 10,
+      x: 100,
+      y: 420,
+      width: 192,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const spike: Platform = {
+      id: 11,
+      x: 100,
+      y: 300,
+      width: 84,
+      height: platformDefaults.height,
+      kind: "dangerous",
+    };
+    const pickup: ExtraLifePickup = {
+      id: 7,
+      x: 110,
+      y: 280,
+      width: 22,
+      height: 22,
+    };
+
+    // Same-tick pickup + spike collects first, then rescues with 0 remaining.
+    const sameTick = createCollisionHarness();
+    sameTick.resolve(
+      {
+        type: "playerMoved",
+        x: 110,
+        y: 280,
+        prevY: 310,
+        vx: 0,
+        vy: -100,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 0,
+      },
+      [safeLedge, spike],
+      [],
+      [pickup],
+    );
+    expect(sameTick.outcomes).toEqual(["pickup:7:1", "rescue:spike:0"]);
+
+    // Stacking lives: holding 2 lives rescues to 1 on enemy hit.
+    const enemyRescue = createCollisionHarness();
+    let rescueEvent: Events["playerRescued"] | undefined;
+    enemyRescue.loop.on("playerRescued", (e) => {
+      rescueEvent = e;
+    });
+    const enemyOnLedge: Enemy = {
+      ...baseEnemy,
+      x: 250,
+      y: safeLedge.y - enemyBounds.height,
+      minX: safeLedge.x,
+      maxX: safeLedge.x + safeLedge.width,
+    };
+    enemyRescue.resolve(
+      {
+        type: "playerMoved",
+        x: 240,
+        y: safeLedge.y - enemyBounds.height,
+        prevY: safeLedge.y - enemyBounds.height,
+        vx: 0,
+        vy: 0,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 2,
+      },
+      [safeLedge],
+      [enemyOnLedge],
+    );
+    expect(enemyRescue.outcomes).toEqual(["rescue:enemy:1"]);
+    // Player is placed away from enemy on the left side of the safe ledge.
+    expect(rescueEvent?.y).toBe(safeLedge.y - playerBounds.height);
+    expect(rescueEvent?.x).toBeLessThan(safeLedge.x + safeLedge.width / 2);
+
+    // Fall rescue falls back to lowest visible safe platform.
+    const fallRescue = createCollisionHarness();
+    fallRescue.resolve(
+      {
+        type: "playerMoved",
+        x: 120,
+        y: viewport.height + 10,
+        prevY: viewport.height - 20,
+        vx: 0,
+        vy: 300,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: false,
+        extraLives: 1,
+      },
+      [safeLedge],
+      [],
+    );
+    expect(fallRescue.outcomes).toEqual(["rescue:fall:0"]);
+
+    // Invulnerable player ignores spike and enemy hurt, while stomps still register.
+    const invulnSpike = createCollisionHarness();
+    invulnSpike.resolve(
+      {
+        type: "playerMoved",
+        x: 110,
+        y: 280,
+        prevY: 310,
+        vx: 0,
+        vy: -100,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: true,
+        extraLives: 0,
+      },
+      [spike],
+      [],
+    );
+    expect(invulnSpike.outcomes).toEqual([]);
+
+    const invulnStomp = createCollisionHarness();
+    invulnStomp.resolve(
+      {
+        type: "playerMoved",
+        x: 100,
+        y: 300 - playerBounds.height + 6,
+        prevY: 300 - playerBounds.height - 4,
+        vx: 0,
+        vy: 240,
+        width: playerBounds.width,
+        height: playerBounds.height,
+        hasClimbed: true,
+        alive: true,
+        fastFalling: false,
+        invulnerable: true,
+        extraLives: 0,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(invulnStomp.outcomes).toEqual(["stomp:1"]);
+  });
+
+  it("places rescued players visibly above cameraBottom, avoids enemies maximally, and protects all 120 invulnerability ticks", () => {
+    const lowHidden: Platform = {
+      id: 1,
+      x: 100,
+      y: viewport.height - 2,
+      width: 96,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    const safeVisible: Platform = {
+      id: 2,
+      x: 100,
+      y: 420,
+      width: 96,
+      height: platformDefaults.height,
+      kind: "normal",
+    };
+    // Platform hidden inside the bottom edge is excluded; falls back to safeVisible instead.
+    const pos = findRescuePosition({
+      playerX: 120,
+      playerFeetY: viewport.height + 10,
+      platforms: [lowHidden, safeVisible],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(pos.y).toBe(safeVisible.y - playerBounds.height);
+
+    // On a 96 px ledge with an enemy right of center, spawns flush at minOnLedge (100).
+    const centerRightEnemy: Enemy = {
+      ...baseEnemy,
+      x: 135,
+      y: safeVisible.y - enemyBounds.height,
+      minX: safeVisible.x,
+      maxX: safeVisible.x + safeVisible.width,
+    };
+    const avoidPos = findRescuePosition({
+      playerX: 140,
+      playerFeetY: 380,
+      platforms: [safeVisible],
+      enemies: [centerRightEnemy],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(avoidPos.x).toBe(safeVisible.x);
+
+    // Player stays invulnerable for all 120 collision ticks and clears on tick 121; restart clears lives.
+    const loop = new EventLoop<Events>();
+    new Player().connect(loop);
+    let lastMoved: Events["playerMoved"] | undefined;
+    let lives = -1;
+    loop.on("playerMoved", (e) => {
+      lastMoved = e;
+    });
+    loop.on("livesUpdated", (e) => {
+      lives = e.lives;
+    });
+    loop.emit({ type: "restart", seed: 1 });
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 1,
+      x: 0,
+      y: 0,
+      lives: 1,
+    });
+    expect(lives).toBe(1);
+    loop.emit({
+      type: "playerRescued",
+      x: 100,
+      y: 384,
+      reason: "spike",
+      livesRemaining: 0,
+    });
+    for (let tick = 1; tick <= 120; tick++) {
+      loop.emit({ type: "move" });
+      expect(lastMoved?.invulnerable).toBe(true);
+    }
+    loop.emit({ type: "move" });
+    expect(lastMoved?.invulnerable).toBe(false);
+
+    loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 2,
+      x: 0,
+      y: 0,
+      lives: 1,
+    });
+    expect(lives).toBe(1);
+    loop.emit({ type: "restart", seed: 2 });
+    expect(lives).toBe(0);
   });
 });

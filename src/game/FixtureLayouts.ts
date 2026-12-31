@@ -1,12 +1,21 @@
 import {
   blockHeightPx,
   enemyBounds,
+  extraLifeBounds,
   platformDefaults,
   startBaselineY,
 } from "../config";
-import type { Enemy, FixtureMode, Platform } from "../events/types";
+import type {
+  Enemy,
+  ExtraLifePickup,
+  FixtureMode,
+  Platform,
+} from "../events/types";
 
 const dangerousFixtureOffsetY = 56;
+// Placed at y = 436 (bottom 450) so a jump passes through the pickup (466..488)
+// and hits the spike with feet at 486 (< ledge top 496), rescuing onto the ledge.
+const extraLifeFixtureSpikeOffsetY = 124;
 const fixtureEnemySpeedPxPerSec = 0;
 const stompLedgeOffsetX = 12;
 const stompLedgeExtraWidth = 44;
@@ -15,19 +24,22 @@ const stompEnemyOffsetX = 34;
 export interface GeneratedBatch {
   readonly platforms: Platform[];
   readonly enemies: Enemy[];
+  readonly pickups: ExtraLifePickup[];
 }
 
 /** Build a single centered fixture platform above the starting baseline. */
 function createFixturePlatform(
   id: number,
-  kind: "bouncy" | "dangerous",
+  kind: "normal" | "bouncy" | "dangerous",
   center: number,
   offsetY: number,
 ): Platform {
   const width =
     kind === "bouncy"
       ? platformDefaults.bouncyWidth
-      : platformDefaults.dangerousWidth;
+      : kind === "dangerous"
+        ? platformDefaults.dangerousWidth
+        : platformDefaults.normalWidth;
   return {
     id,
     x: center - width / 2,
@@ -71,6 +83,37 @@ function createStompFixture(
         kind: "patrol",
       },
     ],
+    pickups: [],
+  };
+}
+
+/** Build a layout with a reachable Extra-Life pickup directly under a spike. */
+function createExtraLifeFixture(
+  platformId: number,
+  pickupId: number,
+  center: number,
+): GeneratedBatch {
+  const ledgeY = startBaselineY - blockHeightPx;
+  return {
+    platforms: [
+      createFixturePlatform(platformId, "normal", center, blockHeightPx),
+      createFixturePlatform(
+        platformId + 1,
+        "dangerous",
+        center,
+        extraLifeFixtureSpikeOffsetY,
+      ),
+    ],
+    enemies: [],
+    pickups: [
+      {
+        id: pickupId,
+        x: Math.round(center - extraLifeBounds.width / 2),
+        y: ledgeY - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx,
+        width: extraLifeBounds.width,
+        height: extraLifeBounds.height,
+      },
+    ],
   };
 }
 
@@ -80,6 +123,7 @@ export function createFixtureBatch(
   center: number,
   platformId: number,
   enemyId: number,
+  pickupId: number,
 ): GeneratedBatch {
   if (fixture === "bouncy") {
     return {
@@ -87,6 +131,7 @@ export function createFixtureBatch(
         createFixturePlatform(platformId, "bouncy", center, blockHeightPx),
       ],
       enemies: [],
+      pickups: [],
     };
   }
   if (fixture === "dangerous") {
@@ -100,7 +145,11 @@ export function createFixtureBatch(
         ),
       ],
       enemies: [],
+      pickups: [],
     };
+  }
+  if (fixture === "extraLife") {
+    return createExtraLifeFixture(platformId, pickupId, center);
   }
   return createStompFixture(platformId, enemyId, center);
 }

@@ -17,10 +17,11 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 ## Core action, outcomes, and progress lifetime
 
 - **Player action:** Run horizontally within solid tower walls, perform manual jumps (with coyote time, jump buffering, and variable jump height), fast-fall to land cleanly or stomp patrol enemies from above, and bounce off **Bouncy** pads while climbing upward.
-- **State transitions:** `title` → `playing` → `paused` (explicit pause or window blur) ↔ `playing`; `playing` → `gameover` (1-hit loss); `paused`/`gameover` → `playing` (clean restart).
+- **State transitions:** `title` → `playing` → `paused` (explicit pause or window blur) ↔ `playing`; `playing` → `gameover` (loss when extra lives = `0`); `paused`/`gameover` → `playing` (clean restart).
 - **Observable results:**
   - Every vertical block climbed above the run's previous peak awards `+1` score ([Scoring](006-scoring.md)).
-  - Falling below the bottom edge of the peak-following camera, touching a **Dangerous** spike platform, or touching a patrol enemy from the side or below ends the run immediately (1-hit loss).
+  - Touching a floating **Extra-Life Totem** (every `100` blocks on a full-width safe deck) collects a stackable extra life displayed beside the player icon in the top-left HUD.
+  - Falling below the bottom edge of the peak-following camera, touching a **Dangerous** spike platform, or touching a patrol enemy from the side or below consumes 1 extra life to rescue the player onto the nearest safe visible ledge below (with `2.0 s` invulnerability), or ends the run when holding `0` extra lives.
   - No authored ending exists; success is measured by beating personal best block height and avoiding hazards and fall-offs.
 - **Measurable play outcomes (tracked via seeded replays in `tests/helpers/pilot.ts`):**
   - Peak block score reached
@@ -35,7 +36,7 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 - No online/backend leaderboard (local browser storage only).
 - No gamepad adapter in v1.
 - No horizontal screen wrap-around (solid tower walls only).
-- No handcrafted story stages or multi-hit shield/health system.
+- No handcrafted story stages or multi-hit HP bar (single-hit hazards; collectible Extra-Life Totems act as 1-Up rescues).
 
 ## Preferences
 
@@ -52,7 +53,7 @@ Status: **Approved** (unconfirmed numeric/tuning values labeled **Proposed defau
 
 - **Unit & integration:** Fixed-tick simulation tests for reachability, scoring monotonicity, loss rules, and `pilot.ts` seeded runs ([Testing](008-testing.md)).
 - **Normal-play acceptance test (Playwright):** On the ordinary build, start a run from `title`, climb at least 1 block using normal keyboard/touch input, verify score increases, pause/resume cleanly, trigger a fall-off loss, and restart to score `0`.
-- **Assisted fixtures (`browser-test` mode only):** Seeded static layouts verify Bouncy launch, Dangerous defeat, and enemy stomp deterministically; excluded from production builds.
+- **Assisted fixtures (`browser-test` mode only):** Seeded static layouts verify Bouncy launch, Dangerous defeat, Extra-Life Totem pickup/rescue, and enemy stomp deterministically; excluded from production builds.
 
 ## Cross-links
 

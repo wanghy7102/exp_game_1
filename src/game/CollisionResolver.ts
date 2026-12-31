@@ -1,47 +1,52 @@
 import { enemyBounds, platformDefaults, viewport } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Enemy, Events, Platform } from "../events/types";
+import type {
+  DeathReason,
+  Enemy,
+  Events,
+  ExtraLifePickup,
+  Platform,
+} from "../events/types";
+import {
+  classifyFatalReason,
+  findRescuePosition,
+  overlaps,
+} from "./RescuePosition";
 
 type PlayerSnapshot = Events["playerMoved"];
 
+interface RescueOutcome {
+  readonly x: number;
+  readonly y: number;
+  readonly reason: DeathReason;
+  readonly livesRemaining: number;
+}
+
 interface CollisionOutcome {
-  readonly spikeHit: boolean;
-  readonly enemyHit: boolean;
+  readonly collectedPickups: readonly ExtraLifePickup[];
+  readonly deathReason?: DeathReason;
+  readonly rescued?: RescueOutcome;
   readonly stompedEnemy?: Enemy;
   readonly landed?: Platform;
   readonly impactVy: number;
-  readonly fellOff: boolean;
 }
 
 const emptyOutcome: CollisionOutcome = {
-  spikeHit: false,
-  enemyHit: false,
+  collectedPickups: [],
   impactVy: 0,
-  fellOff: false,
 };
 
-/** Test axis-aligned bounding box overlap between two rectangles. */
-function overlaps(
-  ax: number,
-  ay: number,
-  aw: number,
-  ah: number,
-  bx: number,
-  by: number,
-  bw: number,
-  bh: number,
-): boolean {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
-
 /**
- * Evaluate candidate hazard, enemy, platform, and camera fall-off contacts centrally.
- * Priority: spike > non-stomped enemy > stomp > bouncy/normal landing > fall-off.
+ * Evaluate candidate pickup, hazard, enemy, platform, and camera fall-off contacts centrally.
+ * Priority: collect pickups -> rescue (if lives > 0) / die -> stomp -> bouncy/normal landing.
+ * While invulnerable, spike and non-stomped enemy hurts are ignored while landings/stomps work.
  */
 export class CollisionResolver {
   private player?: PlayerSnapshot;
   private platforms: readonly Platform[] = [];
   private enemies: readonly Enemy[] = [];
+  private pickups: readonly ExtraLifePickup[] = [];
+  private cameraTop = 0;
   private cameraBottom: number = viewport.height;
   private pending: CollisionOutcome = emptyOutcome;
 
@@ -58,7 +63,11 @@ export class CollisionResolver {
       loop.on("enemiesSnapshot", ({ enemies }) => {
         this.enemies = enemies;
       }),
-      loop.on("cameraUpdated", ({ bottom }) => {
+      loop.on("pickupsSnapshot", ({ pickups }) => {
+        this.pickups = pickups;
+      }),
+      loop.on("cameraUpdated", ({ top, bottom }) => {
+        this.cameraTop = top;
         this.cameraBottom = bottom;
       }),
       loop.on("collide", () => this.detectCollisions()),
@@ -71,37 +80,83 @@ export class CollisionResolver {
     this.player = undefined;
     this.platforms = [];
     this.enemies = [];
+    this.pickups = [];
+    this.cameraTop = 0;
     this.cameraBottom = viewport.height;
     this.pending = emptyOutcome;
   }
 
-  /** Gather hazard, enemy, landing, and fall-off candidates from latest snapshots. */
+  /** Gather pickup, hazard, enemy, landing, and fall-off candidates from latest snapshots. */
   private detectCollisions() {
     const player = this.player;
     if (!player || !player.alive) {
       this.pending = emptyOutcome;
       return;
     }
-    const spikeHit = this.hasSpikeOverlap(player);
+    const collectedPickups = this.findCollectedPickups(player);
+    const spikeHit = !player.invulnerable && this.hasSpikeOverlap(player);
     const { enemyHit, stompedEnemy } = this.checkEnemies(player);
     const landed = this.findLandingPlatform(player);
     // Landing snaps feet onto the platform top before the bottom-edge fall check runs.
     const effectiveBottom = landed ? landed.y : player.y + player.height;
-    this.pending = {
+    const fatalReason = classifyFatalReason(
       spikeHit,
-      enemyHit,
+      enemyHit && !player.invulnerable,
+      effectiveBottom > this.cameraBottom,
+    );
+    const availableLives = player.extraLives + collectedPickups.length;
+    const rescued =
+      fatalReason && availableLives > 0
+        ? this.buildRescue(player, fatalReason, availableLives - 1)
+        : undefined;
+    this.pending = {
+      collectedPickups,
+      deathReason: rescued ? undefined : fatalReason,
+      rescued,
       stompedEnemy,
       landed,
       impactVy: player.vy,
-      fellOff: effectiveBottom > this.cameraBottom,
     };
+  }
+
+  /** Build a rescue target on the nearest visible safe ledge below the player. */
+  private buildRescue(
+    player: PlayerSnapshot,
+    reason: DeathReason,
+    livesRemaining: number,
+  ): RescueOutcome {
+    const pos = findRescuePosition({
+      playerX: player.x,
+      playerFeetY: player.y + player.height,
+      platforms: this.platforms,
+      enemies: this.enemies,
+      cameraTop: this.cameraTop,
+      cameraBottom: this.cameraBottom,
+    });
+    return { x: pos.x, y: pos.y, reason, livesRemaining };
+  }
+
+  /** Return all Extra-Life Totem pickups overlapping the player hitbox. */
+  private findCollectedPickups(player: PlayerSnapshot): ExtraLifePickup[] {
+    return this.pickups.filter((pickup) =>
+      overlaps(
+        player.x,
+        player.y,
+        player.width,
+        player.height,
+        pickup.x,
+        pickup.y,
+        pickup.width,
+        pickup.height,
+      ),
+    );
   }
 
   /** Return true if the player overlaps any always-lethal Dangerous platform. */
   private hasSpikeOverlap(player: PlayerSnapshot): boolean {
-    for (const platform of this.platforms) {
-      if (platform.kind !== "dangerous") continue;
-      if (
+    return this.platforms.some(
+      (platform) =>
+        platform.kind === "dangerous" &&
         overlaps(
           player.x,
           player.y,
@@ -111,12 +166,8 @@ export class CollisionResolver {
           platform.y,
           platform.width,
           platform.height,
-        )
-      ) {
-        return true;
-      }
-    }
-    return false;
+        ),
+    );
   }
 
   /** Classify enemy contacts into descending stomps versus fatal side/bottom hits. */
@@ -181,13 +232,25 @@ export class CollisionResolver {
 
   /** Emit deterministic fact events in strict priority order. */
   private emitOutcomes(loop: EventLoop<Events>) {
-    const { spikeHit, enemyHit, stompedEnemy, landed, fellOff } = this.pending;
-    if (spikeHit) {
-      loop.emit({ type: "playerDied", reason: "spike" });
+    const { collectedPickups, rescued, deathReason, stompedEnemy, landed } =
+      this.pending;
+    let lives = this.player?.extraLives ?? 0;
+    for (const pickup of collectedPickups) {
+      lives++;
+      loop.emit({
+        type: "extraLifeCollected",
+        pickupId: pickup.id,
+        x: pickup.x,
+        y: pickup.y,
+        lives,
+      });
+    }
+    if (rescued) {
+      loop.emit({ type: "playerRescued", ...rescued });
       return;
     }
-    if (enemyHit) {
-      loop.emit({ type: "playerDied", reason: "enemy" });
+    if (deathReason) {
+      loop.emit({ type: "playerDied", reason: deathReason });
       return;
     }
     if (stompedEnemy) {
@@ -199,20 +262,24 @@ export class CollisionResolver {
       });
       return;
     }
-    if (landed?.kind === "bouncy") {
+    if (landed) this.emitLanding(loop, landed);
+  }
+
+  /** Emit the bouncy launch or normal landing fact event. */
+  private emitLanding(loop: EventLoop<Events>, landed: Platform) {
+    if (landed.kind === "bouncy") {
       loop.emit({
         type: "playerBounced",
         platformId: landed.id,
         platformTop: landed.y,
       });
-    } else if (landed) {
-      loop.emit({
-        type: "playerLanded",
-        platformId: landed.id,
-        platformTop: landed.y,
-        impactVy: this.pending.impactVy,
-      });
+      return;
     }
-    if (fellOff) loop.emit({ type: "playerDied", reason: "fall" });
+    loop.emit({
+      type: "playerLanded",
+      platformId: landed.id,
+      platformTop: landed.y,
+      impactVy: this.pending.impactVy,
+    });
   }
 }

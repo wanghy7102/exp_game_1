@@ -1,8 +1,8 @@
 import {
   blockHeightPx,
   cameraConfig,
-  checkpointIntervalBlocks,
   enemyBounds,
+  extraLifeIntervalBlocks,
   platformDefaults,
   playableMaxX,
   playableMinX,
@@ -14,6 +14,7 @@ import type {
   Enemy,
   EnemyKind,
   Events,
+  ExtraLifePickup,
   FixtureMode,
   Platform,
 } from "../events/types";
@@ -21,6 +22,7 @@ import { createFixtureBatch, type GeneratedBatch } from "./FixtureLayouts";
 import {
   bouncyClearanceTiers,
   bouncyColumnMarginPx,
+  createExtraLifePickup,
   createFullWidthFloor,
   findHazardSlots,
   overlapsRecentBouncy,
@@ -48,12 +50,13 @@ const helmetEnemyChance = 0.25;
 /**
  * Generate seeded climbing tiers ahead of the rising camera.
  * Every tier guarantees a reachable safe platform (Normal, Bouncy, or full-width
- * Checkpoint every 100 blocks), with Bouncy pads never beneath hazards or enemies.
+ * Normal deck holding a floating Extra-Life Totem pickup every 100 blocks).
  */
 export class PlatformGenerator {
   private rng = createRng(1);
   private nextPlatformId = 0;
   private nextEnemyId = 0;
+  private nextPickupId = 0;
   private nextTierIndex = 0;
   private nextTierY = startBaselineY;
   private prevCenterX = viewport.width / 2;
@@ -64,8 +67,8 @@ export class PlatformGenerator {
   /** Subscribe to restart, camera updates, and spawn phases. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", ({ seed, fixture, startBlock }) =>
-        this.reset(loop, seed, fixture, startBlock ?? 0),
+      loop.on("restart", ({ seed, fixture }) =>
+        this.reset(loop, seed, fixture),
       ),
       loop.on("cameraUpdated", ({ top }) => {
         this.cameraTop = top;
@@ -74,16 +77,16 @@ export class PlatformGenerator {
     ]);
   }
 
-  /** Re-seed the generator and emit the starting floor (or checkpoint floor) plus upcoming tiers. */
+  /** Re-seed the generator and emit the starting floor plus upcoming tiers. */
   private reset(
     loop: EventLoop<Events>,
     seed: number,
     fixture: FixtureMode | undefined,
-    startBlock: number,
   ) {
     this.rng = createRng(seed);
     this.nextPlatformId = 0;
     this.nextEnemyId = 0;
+    this.nextPickupId = 0;
     this.nextTierIndex = 1;
     this.nextTierY = startBaselineY - blockHeightPx;
     this.prevCenterX = viewport.width / 2;
@@ -91,59 +94,32 @@ export class PlatformGenerator {
     this.fixtureActive = fixture !== undefined;
     this.recentBouncy = [];
 
-    if (fixture) {
-      const batch = createFixtureBatch(
-        fixture,
-        viewport.width / 2,
-        this.nextPlatformId++,
-        this.nextEnemyId++,
-      );
-      loop.emit({
-        type: "platformsReset",
-        platforms: [
-          createFullWidthFloor(this.nextPlatformId++, startBaselineY, "normal"),
-          ...batch.platforms,
-        ],
-      });
-      loop.emit({ type: "enemiesReset", enemies: batch.enemies });
-      return;
-    }
-
-    const floor = this.advanceToStartBlock(startBlock);
-    const batch = this.createUpcomingTiers();
-    loop.emit({
-      type: "platformsReset",
-      platforms: [floor, ...batch.platforms],
-    });
-    loop.emit({ type: "enemiesReset", enemies: batch.enemies });
+    const initial = this.buildInitialBatch(fixture);
+    loop.emit({ type: "platformsReset", platforms: initial.platforms });
+    loop.emit({ type: "enemiesReset", enemies: initial.enemies });
+    loop.emit({ type: "pickupsReset", pickups: initial.pickups });
   }
 
-  /** Deterministically fast-forward PRNG and recentBouncy to startBlock, returning its floor. */
-  private advanceToStartBlock(startBlock: number): Platform {
-    if (startBlock <= 0)
-      return createFullWidthFloor(
-        this.nextPlatformId++,
-        startBaselineY,
-        "normal",
-      );
-    // Reserve id 0 for the base floor so platform IDs match a continuous run from block 0.
-    this.nextPlatformId = 1;
-    let startFloor: Platform | undefined;
-    while (this.nextTierIndex <= startBlock) {
-      const batch = this.generateNextTier();
-      if (this.nextTierIndex - 1 === startBlock) {
-        startFloor = batch.platforms[0];
-      }
-    }
-    this.cameraTop = -startBlock * blockHeightPx;
-    return (
-      startFloor ??
-      createFullWidthFloor(
-        this.nextPlatformId++,
-        startBaselineY - startBlock * blockHeightPx,
-        "checkpoint",
-      )
+  /** Build either a gated browser-test fixture or the seeded starting batch. */
+  private buildInitialBatch(fixture: FixtureMode | undefined): GeneratedBatch {
+    const baseFloor = createFullWidthFloor(
+      this.nextPlatformId++,
+      startBaselineY,
     );
+    const batch = fixture
+      ? createFixtureBatch(
+          fixture,
+          viewport.width / 2,
+          this.nextPlatformId++,
+          this.nextEnemyId++,
+          this.nextPickupId++,
+        )
+      : this.createUpcomingTiers();
+    return {
+      platforms: [baseFloor, ...batch.platforms],
+      enemies: batch.enemies,
+      pickups: batch.pickups,
+    };
   }
 
   /** Generate and emit any tiers needed above the current camera top. */
@@ -156,18 +132,30 @@ export class PlatformGenerator {
     if (batch.enemies.length > 0) {
       loop.emit({ type: "enemiesAdded", enemies: batch.enemies });
     }
+    if (batch.pickups.length > 0) {
+      loop.emit({ type: "pickupsAdded", pickups: batch.pickups });
+    }
   }
 
   /** Generate one climbing tier and advance internal cursors. */
   private generateNextTier(): GeneratedBatch {
     const tierIndex = this.nextTierIndex;
-    const safe = this.createSafePlatform(tierIndex, this.nextTierY);
+    const isTotemDeck =
+      tierIndex > 0 && tierIndex % extraLifeIntervalBlocks === 0;
+    const safe = isTotemDeck
+      ? this.createTotemDeck(this.nextTierY)
+      : this.createSafePlatform(tierIndex, this.nextTierY);
     const platforms: Platform[] = [safe];
     const enemies: Enemy[] = [];
-    const hazard = this.maybeCreateHazard(tierIndex, safe);
-    if (hazard) platforms.push(hazard);
-    const enemy = this.maybeCreateEnemy(tierIndex, safe);
-    if (enemy) enemies.push(enemy);
+    const pickups: ExtraLifePickup[] = [];
+    if (isTotemDeck) {
+      pickups.push(createExtraLifePickup(this.nextPickupId++, this.nextTierY));
+    } else {
+      const hazard = this.maybeCreateHazard(tierIndex, safe);
+      if (hazard) platforms.push(hazard);
+      const enemy = this.maybeCreateEnemy(tierIndex, safe);
+      if (enemy) enemies.push(enemy);
+    }
     if (safe.kind === "bouncy") {
       this.recentBouncy.push({ tierIndex, x: safe.x, width: safe.width });
     }
@@ -176,7 +164,13 @@ export class PlatformGenerator {
     );
     this.nextTierY -= blockHeightPx;
     this.nextTierIndex++;
-    return { platforms, enemies };
+    return { platforms, enemies, pickups };
+  }
+
+  /** Create a full-width safe Normal deck for a 100-block Extra-Life Totem. */
+  private createTotemDeck(y: number): Platform {
+    this.prevCenterX = viewport.width / 2;
+    return createFullWidthFloor(this.nextPlatformId++, y);
   }
 
   /** Fill climbing tiers until generation stays ahead of the spawn horizon. */
@@ -184,20 +178,18 @@ export class PlatformGenerator {
     const targetTop = this.cameraTop - cameraConfig.spawnAheadPx;
     const platforms: Platform[] = [];
     const enemies: Enemy[] = [];
+    const pickups: ExtraLifePickup[] = [];
     while (this.nextTierY > targetTop) {
       const tier = this.generateNextTier();
       platforms.push(...tier.platforms);
       enemies.push(...tier.enemies);
+      pickups.push(...tier.pickups);
     }
-    return { platforms, enemies };
+    return { platforms, enemies, pickups };
   }
 
-  /** Create one guaranteed reachable safe platform (Checkpoint, Bouncy, or Normal). */
+  /** Create one guaranteed reachable safe platform (Bouncy or Normal). */
   private createSafePlatform(tierIndex: number, y: number): Platform {
-    if (tierIndex > 0 && tierIndex % checkpointIntervalBlocks === 0) {
-      this.prevCenterX = viewport.width / 2;
-      return createFullWidthFloor(this.nextPlatformId++, y, "checkpoint");
-    }
     const bouncy = tierIndex >= bouncyUnlockTier && this.rng() < bouncyChance;
     const kind = bouncy ? "bouncy" : "normal";
     const width = pickSafePlatformWidth(kind, this.rng);
@@ -227,11 +219,7 @@ export class PlatformGenerator {
     tierIndex: number,
     safe: Platform,
   ): Platform | undefined {
-    if (
-      safe.kind === "checkpoint" ||
-      tierIndex < dangerousUnlockTier ||
-      this.rng() >= dangerousChance
-    ) {
+    if (tierIndex < dangerousUnlockTier || this.rng() >= dangerousChance) {
       return undefined;
     }
     const width = platformDefaults.dangerousWidth;

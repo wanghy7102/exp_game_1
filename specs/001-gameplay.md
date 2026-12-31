@@ -38,8 +38,9 @@ All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: p
 
 - **Normal:** Safe solid ledge. Landing grounds the player, zeroes downward velocity, and refreshes jump availability. Procedural Normal ledges vary between standard (`96 px`) and longer ledges (**Proposed default:** `32%` chance of `144–192 px`) to provide varied landing and enemy-patrol spaces.
 - **Bouncy:** Landing from above immediately launches the player upward at boosted velocity without requiring a jump press, resetting coyote time and jump buffer.
-- **Dangerous:** Always-lethal spike platform. Any overlap with the player hitbox triggers instant 1-hit defeat (`playerDied`).
-- **Checkpoint (every 100 blocks):** Full-width safe Normal-styled stone deck spanning the entire playable screen (`[playableMinX, playableMaxX]`) with a checkpoint flagpole on top at center, zero spikes, and zero enemies. Reaching a new 100-block milestone activates its flag, plays a rising chime, shows `CP: N` in the HUD, and unlocks **Continue (Block N)** on Game Over (preserving the run seed and exact tower layout above that checkpoint).
+- **Dangerous:** Always-lethal spike platform. Any overlap with the player hitbox triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
+- **Extra-Life Totem deck (every 100 blocks):** Full-width safe **Normal** stone deck spanning the entire playable screen (`[playableMinX, playableMaxX]`) with zero spikes, zero enemies, and a floating collectible **Extra-Life Totem** (`22×22 px`) centered above it. Touching the totem collects an extra life (stackable, no cap of 1), plays a rising chime, and increments the top-left player-icon life counter.
+- **Extra-Life rescue:** If the player would die (`spike`, `enemy`, or `fall`) while holding `extraLives > 0`, one life is consumed instead of triggering `playerDied`. The player is teleported onto the **nearest safe platform underneath them** inside the visible camera (falling back to the lowest visible safe platform, avoiding any enemy patrolling that ledge), with velocity zeroed, score and upward camera preserved, and **`2.0 s` (`120` ticks)** of post-rescue invulnerability during which spike and non-stomped enemy hurts are ignored while landings, bounces, and valid stomps continue to work.
 
 ### Procedural generator reachability invariant
 
@@ -55,14 +56,14 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 - **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls.
 - **Stomp (defeat enemy + bounce):** If the player overlaps a regular patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
 - **Rare helmeted enemy (`EnemyKind: "helmet"`):** Spawns starting at tier `10` with **Proposed default** `25%` share of enemy spawns. Visually wears a metallic steel helmet with a red top crest. A regular (non-fast-fall) stomp is **fatal**; the player must hold fast-fall (`S`/`ArrowDown`) while descending onto its top stomp zone to break through and defeat it (side/bottom hits remain fatal, and spikes still override any stomp).
-- **Side / bottom contact (fatal):** Any other overlap triggers instant 1-hit defeat (`playerDied`).
+- **Side / bottom contact (fatal):** Any other overlap triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
 
 ## Peak-following upward camera
 
 - Camera starts anchored on the starting base platform (`top = 0`) and **never auto-scrolls** on its own.
 - Players may stand safely on **Normal** platforms to plan their next climb.
 - Whenever the player ascends above the upper camera follow threshold (`42%` from viewport top), the camera clamps upward to preserve forward sightline above the player and never drops back down.
-- Falling below `cameraBottom` after climbing above the base floor triggers instant 1-hit defeat (`playerDied`).
+- Falling below `cameraBottom` after climbing above the base floor triggers a fatal fall (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
 
 ## Fixed-tick phase order
 
@@ -73,12 +74,13 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 3. `camera` — apply peak-following upper-threshold tracking (no auto-scroll)
 4. `spawn` — generate upcoming seeded tiers above `cameraTop` and cull expired entities below `cameraBottom`
 5. `collide` — central `CollisionResolver` gathers candidate platform, enemy, and boundary contacts
-6. `resolve` — emit fact events (`landed`, `bounced`, `stomped`, `playerDied`) in deterministic priority order
+6. `resolve` — emit fact events (`extraLifeCollected`, `playerRescued`/`playerDied`, `livesUpdated`, `enemyStomped`, `playerBounced`, `playerLanded`) in deterministic priority order
 7. `score` — advance peak block score (`+1` per new block higher)
 8. `render` — emit presentation snapshots to `GameRenderer` (once per frame after all catch-up ticks)
 
 ## Competing outcomes and boundary rules
 
+- **Same-tick Extra-Life pickup + lethal contact:** Pickups emit `extraLifeCollected` first so the newly collected life immediately rescues the player via `playerRescued` (`livesRemaining = 0`).
 - **Simultaneous stomp vs. hurt (same tick):** Descending stomp-zone check runs before hurt check; a valid stomp defeats the enemy and bounces the player safely.
 - **Simultaneous `moveLeft` + `moveRight`:** Net horizontal intent cancels to `0`.
 - **Landing on Bouncy on same tick as bottom-edge fall check:** Platform landing/launch resolves before the bottom-edge fall-off check if `player.bottom <= cameraBottom` at collision time.

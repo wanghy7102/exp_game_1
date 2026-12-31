@@ -1,10 +1,12 @@
 import {
+  extraLifeBounds,
   platformDefaults,
   playableMaxX,
   playableMinX,
   playerBounds,
+  viewport,
 } from "../config";
-import type { Platform } from "../events/types";
+import type { ExtraLifePickup, Platform } from "../events/types";
 
 const longNormalChance = 0.32;
 
@@ -107,18 +109,28 @@ export function pickSafePlatformWidth(
   return Math.round(min + rng() * span);
 }
 
-/** Build a full-width Normal starting floor or Checkpoint platform at y. */
-export function createFullWidthFloor(
-  id: number,
-  y: number,
-  kind: "normal" | "checkpoint",
-): Platform {
+/** Build a full-width Normal floor (starting base or 100-block extra-life deck) at y. */
+export function createFullWidthFloor(id: number, y: number): Platform {
   return {
     id,
     x: playableMinX,
     y,
     width: playableMaxX - playableMinX,
     height: platformDefaults.height,
-    kind,
+    kind: "normal",
+  };
+}
+
+/** Build a floating Extra-Life Totem pickup centered above deckY. */
+export function createExtraLifePickup(
+  id: number,
+  deckY: number,
+): ExtraLifePickup {
+  return {
+    id,
+    x: Math.round((viewport.width - extraLifeBounds.width) / 2),
+    y: deckY - extraLifeBounds.height - extraLifeBounds.hoverOffsetPx,
+    width: extraLifeBounds.width,
+    height: extraLifeBounds.height,
   };
 }

@@ -15,6 +15,8 @@ Status: **Approved** (cue synthesis details labeled **Proposed default**). Track
 | `playerBounced` (Bouncy pad)     | Bright elastic spring launch sweep (higher pitch than normal jump)                                   |
 | `playerLanded` (from fast-fall)  | Soft muted thud cue (suppressed on gentle taps to avoid clutter)                                     |
 | `enemyStomped`                   | Punchy pop + harmonic bounce tone                                                                    |
+| `extraLifeCollected`             | Rising golden chime when touching an Extra-Life Totem pickup                                         |
+| `playerRescued`                  | Uplifting rescue sweep when an Extra-Life Totem saves the player                                     |
 | `scoreBestReached`               | Brief subtle chime once per run when passing previous local best (when prior best > 0)               |
 | `playerDied`                     | Short descending defeat tone                                                                         |
 | `screenPaused` / `screenResumed` | Subtle UI tick                                                                                       |

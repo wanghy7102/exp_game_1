@@ -35,7 +35,8 @@ function createAudioHarness(initialMuted = false, best = 2) {
     land: makeMockMedia(),
     stomp: makeMockMedia(),
     best: makeMockMedia(),
-    checkpoint: makeMockMedia(),
+    extraLife: makeMockMedia(),
+    rescue: makeMockMedia(),
     die: makeMockMedia(),
     ui: makeMockMedia(),
   };
@@ -118,8 +119,23 @@ describe("SynthCues & SoundEffects", () => {
     h.loop.emit({ type: "enemyStomped", enemyId: 1, enemyTop: 300 });
     expect(h.cues.stomp.play).toHaveBeenCalledTimes(1);
 
-    h.loop.emit({ type: "checkpointReached", block: 100, y: -5840 });
-    expect(h.cues.checkpoint.play).toHaveBeenCalledTimes(1);
+    h.loop.emit({
+      type: "extraLifeCollected",
+      pickupId: 1,
+      x: 100,
+      y: -5840,
+      lives: 1,
+    });
+    expect(h.cues.extraLife.play).toHaveBeenCalledTimes(1);
+
+    h.loop.emit({
+      type: "playerRescued",
+      x: 100,
+      y: 400,
+      reason: "spike",
+      livesRemaining: 0,
+    });
+    expect(h.cues.rescue.play).toHaveBeenCalledTimes(1);
 
     h.dispose();
   });
