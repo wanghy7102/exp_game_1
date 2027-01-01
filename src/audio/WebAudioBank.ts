@@ -18,6 +18,7 @@ export interface WebAudioBankConfig<K extends string> {
   /** Sample rate in Hz for all PCM buffers in this bank. */
   readonly sampleRate: number;
   readonly music: AudioBufferSpec;
+  readonly bossRushMusic?: AudioBufferSpec;
   readonly cues: Record<K, AudioBufferSpec>;
   readonly createContext?: AudioContextCtor;
 }
@@ -76,7 +77,13 @@ class WebAudioMusicTrack implements PlayableAudio {
       if (gen === this.playGen) this.playing = false;
       throw error;
     }
-    if (!ctx || this.active?.ctx === ctx) return;
+    if (
+      !ctx ||
+      this.engine.isDisposed() ||
+      isStale() ||
+      this.active?.ctx === ctx
+    )
+      return;
     this.clearVoice();
     this.startVoice(ctx);
   }
@@ -214,16 +221,23 @@ class WebAudioCueTrack implements PlayableAudio {
 /** Build a scene-scoped Web Audio music and polyphonic cue bank. */
 export function createWebAudioBank<K extends string>(
   config: WebAudioBankConfig<K>,
-): { music: PlayableAudio; cues: Record<K, PlayableAudio> } {
+): {
+  music: PlayableAudio;
+  bossRushMusic?: PlayableAudio;
+  cues: Record<K, PlayableAudio>;
+} {
   const ContextCtor = config.createContext ?? getAudioContextCtor();
   if (!ContextCtor) {
     throw new Error("AudioContext is not available in this environment");
   }
   const engine = new WebAudioEngine(config.sampleRate, ContextCtor);
   const music = new WebAudioMusicTrack(engine, config.music, config.sampleRate);
+  const bossRushMusic = config.bossRushMusic
+    ? new WebAudioMusicTrack(engine, config.bossRushMusic, config.sampleRate)
+    : undefined;
   const cues = {} as Record<K, PlayableAudio>;
   for (const name of Object.keys(config.cues) as K[]) {
     cues[name] = new WebAudioCueTrack(engine, config.cues[name]);
   }
-  return { music, cues };
+  return { music, bossRushMusic, cues };
 }

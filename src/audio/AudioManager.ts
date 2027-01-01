@@ -19,6 +19,15 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+/** Rewind a media track to 0, ignoring InvalidStateError before metadata loads. */
+export function rewindSafely(track: PlayableAudio) {
+  try {
+    track.currentTime = 0;
+  } catch {
+    /* Ignore seek errors before media metadata is ready. */
+  }
+}
+
 /** Own playback for one scene. Activation must come from a player gesture. */
 export class AudioManager {
   private enabled = false;
@@ -30,10 +39,22 @@ export class AudioManager {
 
   /** Bind a looping music track and initial mute flag to this scene. */
   constructor(
-    private readonly music: PlayableAudio,
+    private music: PlayableAudio,
     private muted = false,
   ) {
     music.loop = true;
+  }
+
+  /** Switch active looping music track, pausing and rewinding the outgoing track. */
+  setMusic(next: PlayableAudio) {
+    if (this.music === next || this.closed) return;
+    this.music.pause();
+    rewindSafely(this.music);
+    next.pause();
+    next.loop = true;
+    rewindSafely(next);
+    this.music = next;
+    this.sync();
   }
 
   /** Start or retry music in a user gesture. */
@@ -64,11 +85,7 @@ export class AudioManager {
     if (!this.allowed()) return;
     const token = ++this.playToken;
     this.cues.set(cue, token);
-    try {
-      cue.currentTime = 0;
-    } catch {
-      /* Ignore seek errors before media metadata is ready. */
-    }
+    rewindSafely(cue);
     cue.onended = () => this.remove(cue, token);
     void cue.play().catch(() => this.remove(cue, token));
   }
@@ -95,7 +112,7 @@ export class AudioManager {
     this.music.pause();
     for (const cue of [...this.cues.keys()]) {
       cue.pause();
-      cue.currentTime = 0;
+      rewindSafely(cue);
       this.remove(cue);
     }
   }
@@ -104,7 +121,7 @@ export class AudioManager {
   dispose() {
     this.closed = true;
     this.sync();
-    this.music.currentTime = 0;
+    rewindSafely(this.music);
     this.music.dispose?.();
   }
 }

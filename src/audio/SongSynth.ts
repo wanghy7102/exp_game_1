@@ -27,12 +27,12 @@ const snareGain = 0.08;
 const hatGain = 0.022;
 
 /** Convert MIDI note number to frequency in Hz (A4 = 69 = 440 Hz). */
-function midiToHz(midi: number): number {
+export function midiToHz(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
 /** Sample a triangle oscillator in [-1, 1]. */
-function triangleWave(phase: number): number {
+export function triangleWave(phase: number): number {
   const p = phase - Math.floor(phase);
   return 1 - 4 * Math.abs(p - 0.5);
 }
@@ -124,8 +124,8 @@ function renderBass(
   }
 }
 
-/** Advance a deterministic 15-bit LFSR noise generator returning a value in [-1, 1]. */
-function stepNoise(state: number): { next: number; sample: number } {
+/** Advance a deterministic 15-bit LFSR noise generator returning -1 or 1. */
+export function stepNoise(state: number): { next: number; sample: number } {
   const bit = ((state >> 0) ^ (state >> 1)) & 1;
   const next = ((state >> 1) | (bit << 14)) & lfsrMask;
   return { next, sample: bit === 1 ? 1 : -1 };
