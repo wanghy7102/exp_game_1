@@ -11,7 +11,7 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 ## Render layer order (back to front)
 
 1. Tower background (parallax masonry) and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
-2. Subtle darker-background suspension chains on both sides of all platforms (moving with platform drop-in and bouncy compression, fading smoothly below the viewport)
+2. Subtle darker-background suspension chains on both sides of all platforms (solid at each platform, fading smoothly upward into the dark tower shaft, moving with platform drop-in and bouncy compression, and fading below the viewport)
 3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
 4. Floating **Extra-Life Star** pickups
 5. Patrol enemies

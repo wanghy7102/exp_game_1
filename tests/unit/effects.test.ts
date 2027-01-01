@@ -2,8 +2,10 @@ import type Phaser from "phaser";
 import { describe, expect, it } from "vitest";
 import { cameraConfig, viewport } from "../../src/config";
 import {
+  chainFadeHeightPx,
   chainInsetPx,
   computeChainAlpha,
+  computeChainLinkAlpha,
   drawPlatformChains,
 } from "../../src/rendering/DrawChains";
 import { VisualEffects } from "../../src/rendering/Effects";
@@ -143,6 +145,10 @@ describe("VisualEffects", () => {
     expect(computeChainAlpha(viewport.height + cameraConfig.cullBelowPx)).toBe(
       0,
     );
+    expect(computeChainLinkAlpha(1, 0)).toBe(1);
+    expect(computeChainLinkAlpha(1, chainFadeHeightPx / 2)).toBeCloseTo(0.5);
+    expect(computeChainLinkAlpha(1, chainFadeHeightPx)).toBe(0);
+    expect(computeChainLinkAlpha(0.5, 0)).toBe(0.5);
 
     const calls: {
       color: number;
@@ -174,15 +180,22 @@ describe("VisualEffects", () => {
     drawPlatformChains(mockG, platform, 100, 0);
     expect(calls).toHaveLength(0);
 
-    // Draws 2× left (x + 10) and right (x + width - 10) chains using darker background tones.
-    drawPlatformChains(mockG, platform, 100, 120);
+    // Draws 2× left (x + 10) and right (x + width - 10) chains fading upward from 1 to 0.
+    drawPlatformChains(mockG, platform, 100, 220);
     const styles = calls.filter((c) => c.color !== -1);
     expect(
       styles.some((s) => s.color === palette.chainDark && s.alpha === 1),
     ).toBe(true);
-    expect(
-      styles.some((s) => s.color === palette.chainLink && s.alpha === 1),
-    ).toBe(true);
+    expect(styles.some((s) => s.color === palette.chainLink)).toBe(true);
+    const leftRingAlphas = styles
+      .slice(0, styles.length / 2)
+      .filter((s) => s.color === palette.chainDark)
+      .map((s) => s.alpha ?? -1);
+    expect(leftRingAlphas[0]).toBe(1);
+    expect(leftRingAlphas[1]).toBe(1);
+    for (let i = 2; i < leftRingAlphas.length; i++) {
+      expect(leftRingAlphas[i] ?? 1).toBeLessThan(leftRingAlphas[i - 1] ?? 0);
+    }
     const rects = calls.filter((c) => c.x !== undefined);
     expect(rects.some((r) => r.x === 100 + chainInsetPx - 2 && r.w === 4)).toBe(
       true,
@@ -194,7 +207,7 @@ describe("VisualEffects", () => {
     ).toBe(true);
     expect(rects.some((r) => r.w === 12)).toBe(true);
 
-    // Forwards faded alpha below viewport.height.
+    // Scales all link alphas by baseAlpha (0.5) below viewport.height.
     calls.length = 0;
     drawPlatformChains(
       mockG,
@@ -203,6 +216,9 @@ describe("VisualEffects", () => {
       viewport.height + cameraConfig.cullBelowPx / 2,
     );
     const faded = calls.filter((c) => c.color !== -1);
-    expect(faded.every((s) => s.alpha === 0.5)).toBe(true);
+    expect(faded[0]?.alpha).toBeCloseTo(0.5);
+    expect(
+      faded.every((s) => (s.alpha ?? 1) <= 0.5 && (s.alpha ?? 0) > 0),
+    ).toBe(true);
   });
 });
