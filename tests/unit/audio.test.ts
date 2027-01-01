@@ -8,6 +8,7 @@ import type { CueName } from "../../src/audio/SynthCues";
 import {
   encodeWavDataUrl,
   synthesizeAmbientLoop,
+  synthesizeAmbientLoopSamples,
   synthesizeTone,
 } from "../../src/audio/SynthCues";
 import {
@@ -90,6 +91,23 @@ describe("SynthCues & SoundEffects", () => {
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
     expect(String.fromCharCode(...bytes.slice(8, 12))).toBe("WAVE");
     expect(synthesizeAmbientLoop()).toMatch(/^data:audio\/wav;base64,/);
+
+    const song = synthesizeAmbientLoopSamples();
+    expect(song).toHaveLength(282_240);
+    expect(song).toEqual(synthesizeAmbientLoopSamples());
+    let peak = 0;
+    let allFinite = true;
+    for (let i = 0; i < song.length; i++) {
+      const value = song[i] ?? Number.NaN;
+      if (!Number.isFinite(value)) allFinite = false;
+      const sample = Math.abs(value);
+      if (sample > peak) peak = sample;
+    }
+    expect(allFinite).toBe(true);
+    expect(peak).toBeGreaterThan(0.1);
+    expect(peak).toBeLessThanOrEqual(1);
+    expect(Math.abs(song[0] ?? 1)).toBe(0);
+    expect(Math.abs(song[song.length - 1] ?? 1)).toBe(0);
   });
 
   it("gates playback before gesture, maps all cues, and ignores soft landings", () => {

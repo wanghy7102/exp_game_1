@@ -18,6 +18,10 @@ export class PlatformField {
       }),
       loop.on("platformsAdded", ({ platforms }) => {
         this.platforms.push(...platforms);
+        loop.emit({
+          type: "platformsSnapshot",
+          platforms: [...this.platforms],
+        });
       }),
       loop.on("cameraUpdated", ({ bottom }) => {
         this.cameraBottom = bottom;

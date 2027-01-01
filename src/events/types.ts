@@ -110,6 +110,19 @@ export type Events = {
     tierIndex: number;
     y: number;
   };
+  bossRushArenaUnlocked: {
+    type: "bossRushArenaUnlocked";
+    arenaY: number;
+  };
+  bossRushArenaEntered: {
+    type: "bossRushArenaEntered";
+    arenaY: number;
+  };
+  bossActivated: {
+    type: "bossActivated";
+    enemyId: number;
+    vx: number;
+  };
   platformsDropped: {
     type: "platformsDropped";
     platformIds: readonly number[];

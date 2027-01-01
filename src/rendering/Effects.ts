@@ -18,18 +18,19 @@ const radialBurstLife = 28;
 const radialInnerSpeedRatio = 0.62;
 const radialGravityScale = 0.2;
 const platformDropSteps = 4;
-const platformDropStepTicks = 12;
+const platformDropStepTicks = 11;
+const platformDropMoveTicks = 4;
 const platformDropTicks = platformDropSteps * platformDropStepTicks;
 const platformDropDistancePx = 220;
-const platformDropOvershootPx = 3;
+const platformDropOvershootPx = 2;
 const platformDropChunkShakePx = 2;
-const platformDropChunkShakeFrames = 3;
+const platformDropChunkShakeFrames = 2;
 
 /**
- * Compute the vertical Y pixel offset for a robotic 4-step "ka-chunk" platform drop.
- * Within each 12-tick step, `tickInStep === 0` snaps halfway down, `tickInStep === 1`
- * slams `+overshoot` past the notch (`+3 px` on the final lock), and ticks `2..11`
- * hold rigidly frozen until the next mechanical drop.
+ * Compute the vertical Y pixel offset for a smoothed robotic 4-step "ka-chunk" drop.
+ * Within each 11-tick step, ticks `0..3` ease quadratically into the next notch,
+ * tick `4` slams `+2 px` past the lock position with a crisp micro-shake, and
+ * ticks `5..10` hold rigidly frozen until the next mechanical drop (`44` ticks total).
  */
 function computeRoboticDropOffset(remaining: number): number {
   if (remaining <= 0) return 0;
@@ -40,15 +41,24 @@ function computeRoboticDropOffset(remaining: number): number {
   const stepSize = platformDropDistancePx / platformDropSteps;
   const prevNotch = -Math.round((platformDropSteps - stepIndex) * stepSize);
   const nextNotch = -Math.round((platformDropSteps - stepIndex - 1) * stepSize);
-  if (tickInStep === 0) return Math.round((prevNotch + nextNotch) / 2);
-  if (tickInStep === 1) return nextNotch + platformDropOvershootPx;
+  if (tickInStep < platformDropMoveTicks) {
+    const progress = (tickInStep + 1) / (platformDropMoveTicks + 1);
+    const eased = progress * progress;
+    return Math.round(prevNotch + (nextNotch - prevNotch) * eased);
+  }
+  if (tickInStep === platformDropMoveTicks) {
+    return nextNotch + platformDropOvershootPx;
+  }
   return nextNotch;
 }
 
 /** Return true when a drop timer sits on a ka-chunk notch-lock impact tick. */
 function isDropChunkImpact(remaining: number): boolean {
   const elapsed = platformDropTicks - remaining;
-  return elapsed > 0 && (elapsed - 1) % platformDropStepTicks === 1;
+  return (
+    elapsed > 0 &&
+    (elapsed - 1) % platformDropStepTicks === platformDropMoveTicks
+  );
 }
 
 /**
@@ -172,7 +182,7 @@ export class VisualEffects {
     }
   }
 
-  /** Return vertical Y pixel offset (negative above, `+3` final overshoot) during drop-in. */
+  /** Return vertical Y pixel offset (negative above, `+2` final overshoot) during drop-in. */
   platformDropOffset(platformId: number): number {
     if (this.reducedMotion) return 0;
     return computeRoboticDropOffset(

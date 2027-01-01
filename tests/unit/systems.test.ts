@@ -22,7 +22,10 @@ import type {
   Platform,
 } from "../../src/events/types";
 import { pickBossBounceVelocity } from "../../src/game/BossBounce";
-import { bossRushWaveDelayTicks } from "../../src/game/BossRushArena";
+import {
+  bossRushArenaStepBlocks,
+  bossRushLadderBlocks,
+} from "../../src/game/BossRushArena";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { findRescuePosition } from "../../src/game/RescuePosition";
@@ -1181,12 +1184,13 @@ describe("M2 systems", () => {
     expect(orderCheck.snap().map((e) => e.id)).toEqual([9, 2]);
   });
 
-  it("runs Boss Rush arena loop: single floor, locked camera, wave scoring, star reward, and opposite-side wave 2", () => {
+  it("runs Boss Rush ladder loop: no stars, 4-block ladder to waiting boss arenas, smooth camera pan, and mode switching", () => {
     const loop = new EventLoop<Events>();
     connectClimberWorld(loop);
     let platforms: readonly Platform[] = [];
     let enemies: readonly Enemy[] = [];
     let pickups: readonly ExtraLifePickup[] = [];
+    let droppedIds: readonly number[] = [];
     let cameraTop = -1;
     let score = -1;
     let player: Events["renderPlayer"] | undefined;
@@ -1198,6 +1202,9 @@ describe("M2 systems", () => {
     });
     loop.on("pickupsSnapshot", (e) => {
       pickups = e.pickups;
+    });
+    loop.on("platformsDropped", (e) => {
+      droppedIds = e.platformIds;
     });
     loop.on("renderCamera", (e) => {
       cameraTop = e.top;
@@ -1223,7 +1230,7 @@ describe("M2 systems", () => {
     loop.emit({ type: "advance" });
     loop.emitPhases({ type: "render" });
 
-    // Single full-width floor, locked camera, Wave 1 bossBig spawned on the right clear of player.
+    // Single full-width floor, locked camera, Wave 1 bossBig spawned on right, zero pickups.
     expect(platforms).toHaveLength(1);
     expect(platforms[0]?.y).toBe(startBaselineY);
     expect(enemies).toHaveLength(1);
@@ -1232,6 +1239,7 @@ describe("M2 systems", () => {
     expect(enemies[0]?.bossTier).toBe(1);
     expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
     expect(enemies[0]?.vx).toBeLessThan(0);
+    expect(pickups).toHaveLength(0);
     expect(cameraTop).toBe(0);
     expect(score).toBe(0);
 
@@ -1245,137 +1253,126 @@ describe("M2 systems", () => {
     expect(cameraTop).toBe(0);
     expect(score).toBe(0);
 
-    // Move player near right wall before clearing wave so Wave 2 spawns on the left opposite side.
-    loop.emit({
-      type: "playerMoved",
-      x: viewport.width - playerBounds.width - 20,
-      y: startBaselineY - playerBounds.height,
-      prevY: startBaselineY - playerBounds.height,
-      vx: 0,
-      vy: 0,
-      width: playerBounds.width,
-      height: playerBounds.height,
-      hasClimbed: false,
-      alive: true,
-      fastFalling: false,
-      invulnerable: false,
-      extraLives: 0,
-    });
+    const clearCurrentWave = () => {
+      const boss = enemies[0];
+      if (!boss) throw new Error("Expected wave bossBig");
+      for (let i = 0; i < 5; i++) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: boss.id,
+          enemyTop: boss.y,
+          fastFalling: true,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      for (const mid of [...enemies]) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: mid.id,
+          enemyTop: mid.y,
+          fastFalling: true,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      for (const minion of [...enemies]) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: minion.id,
+          enemyTop: minion.y,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      loop.emitPhases({ type: "render" });
+    };
 
-    // Clear Wave 1: bossBig (5 fast-fall stomps) -> 3 bossMid (1 fast-fall each) -> 6 patrol.
-    const wave1Boss = enemies[0];
-    if (!wave1Boss) throw new Error("Expected wave 1 bossBig");
-    for (let i = 0; i < 5; i++) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: wave1Boss.id,
-        enemyTop: wave1Boss.y,
-        fastFalling: true,
-      });
-    }
-    loop.emit({ type: "spawn" });
-    expect(enemies).toHaveLength(3);
-    expect(enemies.every((e) => e.kind === "bossMid")).toBe(true);
-
-    for (const mid of [...enemies]) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: mid.id,
-        enemyTop: mid.y,
-        fastFalling: true,
-      });
-    }
-    loop.emit({ type: "spawn" });
-    expect(enemies).toHaveLength(6);
-    expect(enemies.every((e) => e.kind === "patrol")).toBe(true);
-
-    input = { ...input, jumpHeld: false, fastFall: false };
-    for (const minion of [...enemies]) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: minion.id,
-        enemyTop: minion.y,
-      });
-    }
-    loop.emit({ type: "spawn" });
-    loop.emitPhases({ type: "render" });
-
-    // Clearing Wave 1 scores +1, spawns a centered Extra-Life Star, and waits 90 ticks.
+    // Clearing Wave 1 scores +1, spawns NO stars, drops 4 centered ladder blocks + Arena 2 + waiting Boss 2.
+    clearCurrentWave();
     expect(score).toBe(1);
-    expect(enemies).toHaveLength(0);
-    expect(pickups).toHaveLength(1);
-    expect(pickups[0]?.x).toBe(
-      Math.round((viewport.width - extraLifeBounds.width) / 2),
-    );
-
-    // Advance 88 more ticks (1 already ran above = 89 total): still waiting.
-    for (let i = 0; i < bossRushWaveDelayTicks - 2; i++) {
-      loop.emit({ type: "spawn" });
-    }
-    expect(enemies).toHaveLength(0);
-
-    // 90th spawn tick spawns Wave 2 bossBig on the left side moving right (opposite player on right).
-    loop.emit({ type: "spawn" });
+    expect(pickups).toHaveLength(0);
+    const arena2Y = startBaselineY - bossRushArenaStepBlocks * blockHeightPx;
+    expect(platforms).toHaveLength(1 + bossRushLadderBlocks + 1);
+    expect(droppedIds).toHaveLength(bossRushLadderBlocks + 1);
+    const ladder2 = platforms.slice(1, 1 + bossRushLadderBlocks);
+    expect(ladder2.map((p) => p.y)).toEqual([
+      startBaselineY - blockHeightPx,
+      startBaselineY - blockHeightPx * 2,
+      startBaselineY - blockHeightPx * 3,
+      startBaselineY - blockHeightPx * 4,
+    ]);
+    expect(
+      ladder2.every(
+        (p) =>
+          p.width === platformDefaults.normalWidth &&
+          p.x === Math.round((viewport.width - p.width) / 2),
+      ),
+    ).toBe(true);
+    const arena2 = platforms[platforms.length - 1];
+    expect(arena2?.y).toBe(arena2Y);
     expect(enemies).toHaveLength(1);
-    expect(enemies[0]?.kind).toBe("bossBig");
     expect(enemies[0]?.bossTier).toBe(2);
-    expect(enemies[0]?.x).toBeLessThan(viewport.width / 2);
-    expect(enemies[0]?.vx).toBeGreaterThan(0);
+    expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
+    expect(enemies[0]?.vx).toBe(0);
 
-    // Clear Wave 2, then move player to the left so Wave 3 spawns on the right moving left.
-    const wave2Boss = enemies[0];
-    if (!wave2Boss) throw new Error("Expected wave 2 bossBig");
-    for (let i = 0; i < 5; i++) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: wave2Boss.id,
-        enemyTop: wave2Boss.y,
-        fastFalling: true,
-      });
-    }
-    loop.emit({ type: "spawn" });
-    for (const mid of [...enemies]) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: mid.id,
-        enemyTop: mid.y,
-        fastFalling: true,
-      });
-    }
-    loop.emit({ type: "spawn" });
-    for (const minion of [...enemies]) {
-      loop.emit({
-        type: "enemyStomped",
-        enemyId: minion.id,
-        enemyTop: minion.y,
-      });
-    }
-    loop.emitPhases({ type: "render" });
-    expect(score).toBe(2);
+    // Camera unlocks peak-follow while climbing the upper ladder before landing on Arena 2.
     loop.emit({
       type: "playerMoved",
-      x: 20,
-      y: startBaselineY - playerBounds.height,
-      prevY: startBaselineY - playerBounds.height,
+      x: 226,
+      y: arena2Y - playerBounds.height,
+      prevY: arena2Y,
       vx: 0,
-      vy: 0,
+      vy: -200,
       width: playerBounds.width,
       height: playerBounds.height,
-      hasClimbed: false,
+      hasClimbed: true,
       alive: true,
       fastFalling: false,
       invulnerable: false,
       extraLives: 0,
     });
-    for (let i = 0; i < bossRushWaveDelayTicks; i++) {
-      loop.emit({ type: "spawn" });
-    }
+    loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBeLessThan(0);
+    expect(cameraTop).toBeGreaterThan(arena2Y - startBaselineY);
+
+    // Landing on Arena 2 wakes Boss 2 and smoothly glides cameraTop up to -320.
+    if (!arena2) throw new Error("Expected Arena 2 platform");
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena2.id,
+      platformTop: arena2.y,
+      impactVy: 200,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies[0]?.vx).toBeLessThan(0);
+    for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBe(arena2Y - startBaselineY);
+
+    // Clearing Wave 2 spawns another 4-block ladder + Arena 3 (-80) + waiting Boss 3.
+    clearCurrentWave();
+    expect(score).toBe(2);
+    expect(pickups).toHaveLength(0);
+    const arena3Y = arena2Y - bossRushArenaStepBlocks * blockHeightPx;
+    const arena3 = platforms[platforms.length - 1];
+    expect(arena3?.y).toBe(arena3Y);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]?.bossTier).toBe(3);
-    expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
-    expect(enemies[0]?.vx).toBeLessThan(0);
+    expect(enemies[0]?.vx).toBe(0);
 
-    // Switching back to Climb restores multi-tier generation, camera tracking, and height scoring.
+    if (!arena3) throw new Error("Expected Arena 3 platform");
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena3.id,
+      platformTop: arena3.y,
+      impactVy: 200,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies[0]?.vx).toBeLessThan(0);
+    for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBe(arena3Y - startBaselineY);
+
+    // Switching back to Climb restores multi-tier generation.
     loop.emit({ type: "restart", seed: 7, mode: "climb" });
     loop.emit({ type: "advance" });
     loop.emitPhases({ type: "render" });
@@ -1383,13 +1380,13 @@ describe("M2 systems", () => {
     expect(enemies.every((e) => e.kind === "patrol")).toBe(true);
     expect(score).toBe(0);
 
-    // Death during inter-wave breather halts the next Boss Rush spawn.
+    // Death halts further Boss Rush arena unlocking.
     loop.emit({ type: "restart", seed: 9, mode: "bossRush" });
-    loop.emit({ type: "bossDefeated", tierIndex: 1, y: startBaselineY });
+    loop.emit({ type: "spawn" });
     loop.emit({ type: "playerDied", reason: "enemy" });
-    for (let i = 0; i < bossRushWaveDelayTicks + 10; i++) {
-      loop.emit({ type: "spawn" });
-    }
+    loop.emit({ type: "bossDefeated", tierIndex: 1, y: startBaselineY });
+    loop.emit({ type: "spawn" });
+    expect(platforms).toHaveLength(1);
     expect(enemies).toHaveLength(1);
   });
 });

@@ -134,6 +134,12 @@ export class EnemyManager {
         this.enemies.push(...enemies);
         loop.emit({ type: "enemiesSnapshot", enemies: [...this.enemies] });
       }),
+      loop.on("bossActivated", ({ enemyId, vx }) => {
+        this.enemies = this.enemies.map((enemy) =>
+          enemy.id === enemyId && enemy.vx === 0 ? { ...enemy, vx } : enemy,
+        );
+        loop.emit({ type: "enemiesSnapshot", enemies: [...this.enemies] });
+      }),
       loop.on("cameraUpdated", ({ bottom }) => {
         this.cameraBottom = bottom;
       }),

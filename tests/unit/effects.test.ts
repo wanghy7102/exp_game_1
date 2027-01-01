@@ -70,40 +70,42 @@ describe("VisualEffects", () => {
     expect(fx.getParticles()).toHaveLength(0);
   });
 
-  it("ratchets platformDropOffset down in 4 robotic ka-chunk steps with notch-lock shake and respects reducedMotion", () => {
+  it("ratchets platformDropOffset down in 4 smoothed robotic ka-chunk steps with notch-lock shake and respects reducedMotion", () => {
     const fx = new VisualEffects();
     fx.triggerPlatformDrop([42]);
     expect(fx.platformDropOffset(42)).toBe(-220);
 
-    // Tick 1: fast snap halfway from -220 toward -165.
-    fx.step();
-    expect(fx.platformDropOffset(42)).toBe(-192);
+    // Ticks 1–4: quadratic ease-in from -220 toward -165.
+    const easeIn = [-218, -211, -200, -185];
+    for (const expectedOffset of easeIn) {
+      fx.step();
+      expect(fx.platformDropOffset(42)).toBe(expectedOffset);
+    }
 
-    // Tick 2: ka-chunk impact slams +3 px past -165 (-162) with crisp 2 px micro-shake.
+    // Tick 5: ka-chunk impact slams +2 px past -165 (-163) with crisp 2 px micro-shake.
     fx.step();
-    expect(fx.platformDropOffset(42)).toBe(-162);
+    expect(fx.platformDropOffset(42)).toBe(-163);
     expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
 
-    // Ticks 3–12: rigid mechanical pause frozen at -165 before the next notch drop.
-    for (let i = 0; i < 10; i++) {
+    // Ticks 6–11: rigid mechanical pause frozen at -165 before the next notch drop.
+    for (let i = 0; i < 6; i++) {
       fx.step();
       expect(fx.platformDropOffset(42)).toBe(-165);
     }
     expect(fx.getShakeOffset()).toEqual({ x: 0, y: 0 });
 
-    // Step 2 impact (tick 14): full 2 px shake triggers again from idle.
-    fx.step();
-    fx.step();
-    expect(fx.platformDropOffset(42)).toBe(-107);
+    // Step 2 impact (tick 16): full 2 px shake triggers again from idle.
+    for (let i = 0; i < 5; i++) fx.step();
+    expect(fx.platformDropOffset(42)).toBe(-108);
     expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
 
-    // Final step impact (tick 38): slams +3 px past resting slot before holding at 0.
-    for (let i = 0; i < 24; i++) fx.step();
-    expect(fx.platformDropOffset(42)).toBe(3);
+    // Final step impact (tick 38): slams +2 px past resting slot before holding at 0.
+    for (let i = 0; i < 22; i++) fx.step();
+    expect(fx.platformDropOffset(42)).toBe(2);
     expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
 
-    // Completes remaining hold and returns cleanly to 0 by tick 48.
-    for (let i = 0; i < 10; i++) fx.step();
+    // Completes remaining hold and returns cleanly to 0 by tick 44.
+    for (let i = 0; i < 6; i++) fx.step();
     expect(fx.platformDropOffset(42)).toBe(0);
 
     // Mid-drop reducedMotion cancels active drops without resurrecting them.

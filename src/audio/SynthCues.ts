@@ -1,4 +1,5 @@
 import type { PlayableAudio } from "./AudioManager";
+import { synthesizeSongSamples } from "./SongSynth";
 import { createWebAudioBank, getAudioContextCtor } from "./WebAudioBank";
 
 export type CueName =
@@ -28,9 +29,10 @@ interface ToneSpec {
   readonly wave: Waveform;
 }
 
-const sampleRateHz = 11_025;
+const sampleRateHz = 22_050;
 const wavHeaderBytes = 44;
 const bytesPerSample = 2;
+const binaryChunkSize = 8192;
 
 /** Encode normalized [-1, 1] mono samples into a base64 PCM WAV data URL. */
 export function encodeWavDataUrl(
@@ -66,10 +68,11 @@ export function encodeWavDataUrl(
     );
   }
   const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++)
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  return `data:audio/wav;base64,${btoa(binary)}`;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += binaryChunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + binaryChunkSize)));
+  }
+  return `data:audio/wav;base64,${btoa(chunks.join(""))}`;
 }
 
 /** Sample one waveform oscillator at phase [0, 1). */
@@ -96,27 +99,12 @@ export function synthesizeTone(spec: ToneSpec): Float32Array {
   return out;
 }
 
-/** Synthesize normalized PCM samples for the 1.6 s looping arpeggio bed. */
+/** Synthesize normalized PCM samples for the 8-bar looping chiptune soundtrack. */
 export function synthesizeAmbientLoopSamples(): Float32Array {
-  const notes = [220, 261.63, 329.63, 293.66];
-  const noteSec = 0.4;
-  const noteSamples = Math.round(noteSec * sampleRateHz);
-  const out = new Float32Array(notes.length * noteSamples);
-  for (let n = 0; n < notes.length; n++) {
-    const freq = notes[n] ?? 220;
-    const tone = synthesizeTone({
-      startHz: freq,
-      endHz: freq,
-      durationSec: noteSec,
-      volume: 0.06,
-      wave: "triangle",
-    });
-    out.set(tone, n * noteSamples);
-  }
-  return out;
+  return synthesizeSongSamples(sampleRateHz);
 }
 
-/** Synthesize a subtle 1.6 s looping arpeggio bed encoded as a WAV data URL. */
+/** Synthesize the 8-bar looping chiptune soundtrack encoded as a WAV data URL. */
 export function synthesizeAmbientLoop(): string {
   return encodeWavDataUrl(synthesizeAmbientLoopSamples());
 }
@@ -194,7 +182,7 @@ const cueSpecs: Record<CueName, ToneSpec> = {
   },
 };
 
-const musicVolume = 0.5;
+const musicVolume = 0.55;
 
 const cueVolumes: Record<CueName, number> = {
   jump: 0.8,

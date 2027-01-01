@@ -5,11 +5,11 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 [ClimberWorld](../src/game/ClimberWorld.ts) connects pure systems and isolated entities onto one `EventLoop`:
 
 - [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms (disabled during Boss Rush).
-- [BossRushArena](../src/game/BossRushArena.ts) owns the single full-width floor, opposite-side 3-stage boss wave spawns, Extra-Life Star rewards, and `90`-tick inter-wave breather when `mode === "bossRush"`.
+- [BossRushArena](../src/game/BossRushArena.ts) removes star pickups during Boss Rush, drops a 4-block vertical ladder up to each next full-width arena deck with a waiting boss, and wakes that boss once the player arrives.
 - [PlatformField](../src/entities/PlatformField.ts) owns active platforms, culls expired entries below the viewport, and emits `platformsSnapshot`.
 - [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol and splitting boss enemies (`bossBig` → 3 `bossMid` → 6 `patrol`), reverses them at host bounds, keeps enemies on shared decks from passing through each other, emits `bossDefeated`, and emits `enemiesSnapshot`.
 - [PickupManager](../src/entities/PickupManager.ts) owns active Extra-Life Totem pickups, removes collected pickups, culls entries below the viewport, and emits `pickupsSnapshot`.
-- [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera (no auto-scroll; rises only as the player climbs above the upper follow threshold).
+- [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera in Climb mode, and frames each active arena / unlocks ladder climbing smoothly in Boss Rush.
 - [CollisionResolver](../src/game/CollisionResolver.ts) evaluates pickups, hazards, enemies, landings, rescues (via [RescuePosition](../src/game/RescuePosition.ts)), and fall-off centrally (priority: collect pickups > rescue/death > stomp > bouncy/normal).
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`) in Climb mode, or `+1` per cleared wave (`bossDefeated`) in Boss Rush.
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
@@ -28,6 +28,6 @@ Choose only needed adapters in scene wiring. Route intents through the event loo
 - `src/input/KeyboardAdapter.ts` maps physical codes and resets aliases on blur. `InputManager` buffers fresh actions. Clear it on pause, focus loss, resume and restart. Suspend simulation explicitly and never auto-resume on focus.
 - `src/ui/ScreenManager.ts` presents one accessible panel at a time; `src/ui/RankingAdapter.ts` owns HUD score updates, local top-5 persistence, and panel button bindings. `src/rendering/Viewport.ts` maps pointers to canvas units and observes motion preferences.
 - `src/storage/Preferences.ts` supports an OS motion default. `StorageAdapter` uses versioned keys, validation and memory fallback. `localRanking` reads before writing to see sequential tab updates. Concurrent writes are not atomic. Add migration tests when changing schemas.
-- `src/audio/AudioManager.ts` owns a looping music track and transient cues for one scene, backed by a lazy self-healing Web Audio `AudioContext` (`WebAudioBank.ts` / `WebAudioEngine.ts`) with WAV `HTMLAudioElement` fallback (`SynthCues.ts`). Activate from user input, connect mute to preferences, suspend on blur and dispose on shutdown.
+- `src/audio/AudioManager.ts` owns a looping music track and transient cues for one scene, backed by a lazy self-healing Web Audio `AudioContext` (`WebAudioBank.ts` / `WebAudioEngine.ts`) with WAV `HTMLAudioElement` fallback (`SynthCues.ts` + `SongSynth.ts` 8-bar original 4-channel chiptune soundtrack). Activate from user input, connect mute to preferences, suspend on blur and dispose on shutdown.
 
 Keep adapters outside domain modules. Test fixtures live in `src/scenes/gameProbe.ts` behind both `import.meta.env.DEV` and `MODE === "browser-test"`.

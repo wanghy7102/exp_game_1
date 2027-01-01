@@ -1,72 +1,86 @@
 import {
+  blockHeightPx,
   bossBigConfig,
-  fixedStepSeconds,
+  platformDefaults,
   playableMaxX,
-  playableMinX,
   playerBounds,
   startBaselineY,
   viewport,
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
-import type { Enemy, Events } from "../events/types";
-import {
-  createBigBoss,
-  createExtraLifePickup,
-  createFullWidthFloor,
-} from "./GeneratorEntities";
+import type { Enemy, Events, Platform } from "../events/types";
+import { createBigBoss, createFullWidthFloor } from "./GeneratorEntities";
 
-const waveDelaySeconds = 1.5;
+/** Number of centered climbing blocks forming the ladder between Boss Rush arenas. */
+export const bossRushLadderBlocks = 4;
 
-/** Ticks between clearing a Boss Rush wave and spawning the next boss (1.5 s at 60 Hz). */
-export const bossRushWaveDelayTicks = Math.round(
-  waveDelaySeconds / fixedStepSeconds,
-);
+/** Total vertical block spacing between consecutive Boss Rush arena decks (`4` ladder + `1` deck). */
+export const bossRushArenaStepBlocks = bossRushLadderBlocks + 1;
 
-/** Horizontal margin from either tower wall when spawning a Boss Rush wave. */
+/** Horizontal margin from the right tower wall when spawning a Boss Rush boss. */
 export const bossRushWallMarginPx = 28;
 
-const arenaFloorId = 0;
 const firstWaveIndex = 1;
 const centerDivisor = 2;
 
 /**
- * Create a Boss Rush Stage-1 Big Boss on the far side opposite the player.
+ * Create a Boss Rush Stage-1 Big Boss on the right side of an arena deck.
  * Boss Rush stores its 1-based wave index in `bossTier` (instead of Climb's block tier).
- * Wave 1 always spawns on the right so the player has clear reaction room.
+ * Later arena bosses spawn stationary (`vx = 0`) until the player reaches the arena.
  */
 export function createBossRushBoss(
   id: number,
   wave: number,
-  playerCenterX: number,
+  arenaY: number,
+  moving: boolean,
 ): Enemy {
-  const base = createBigBoss(id, startBaselineY, wave);
-  const spawnOnRight =
-    wave === firstWaveIndex || playerCenterX < viewport.width / centerDivisor;
-  const x = spawnOnRight
-    ? playableMaxX - bossBigConfig.width - bossRushWallMarginPx
-    : playableMinX + bossRushWallMarginPx;
-  const vx = spawnOnRight
-    ? -bossBigConfig.speedPxPerSec
-    : bossBigConfig.speedPxPerSec;
-  return { ...base, x: Math.round(x), vx };
+  const base = createBigBoss(id, arenaY, wave);
+  const x = Math.round(
+    playableMaxX - bossBigConfig.width - bossRushWallMarginPx,
+  );
+  const vx = moving ? -bossBigConfig.speedPxPerSec : 0;
+  return { ...base, x, vx };
+}
+
+/** Build the 4 centered Normal ladder platforms leading up from baseArenaY to the next arena. */
+function createBossRushLadder(
+  allocId: () => number,
+  baseArenaY: number,
+): Platform[] {
+  const x = Math.round((viewport.width - platformDefaults.normalWidth) / 2);
+  const ladder: Platform[] = [];
+  for (let step = 1; step <= bossRushLadderBlocks; step++) {
+    ladder.push({
+      id: allocId(),
+      x,
+      y: baseArenaY - step * blockHeightPx,
+      width: platformDefaults.normalWidth,
+      height: platformDefaults.height,
+      kind: "normal",
+    });
+  }
+  return ladder;
 }
 
 /**
- * Endless single-arena Boss Rush controller.
- * Owns the full-width arena floor, spawns successive 3-stage boss waves clear
- * of the player, awards a centered Extra-Life Star on each clear, and waits
- * 90 ticks (1.5 s) before launching the next wave.
+ * Endless ascending Boss Rush controller.
+ * Replaces star pickups with a 4-block vertical ladder up to each new full-width
+ * arena deck where the next 3-stage boss waits until the player lands or stomps it.
  */
 export class BossRushArena {
   private active = false;
   private alive = true;
   private wave = firstWaveIndex;
-  private pendingWaveTicks = 0;
+  private currentArenaY = startBaselineY;
+  private nextPlatformId = 0;
   private nextBossId = 0;
-  private nextPickupId = 0;
   private latestPlayerCenterX = viewport.width / centerDivisor;
+  private pendingArenaId: number | null = null;
+  private pendingArenaY: number | null = null;
+  private pendingBossId: number | null = null;
+  private pendingBossCenterX = 0;
 
-  /** Subscribe to restart, player tracking, death, boss victory, and spawn ticks. */
+  /** Subscribe to restart, player position, arrival triggers, death, and boss victory. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
       loop.on("restart", ({ mode, fixture }) =>
@@ -81,69 +95,103 @@ export class BossRushArena {
       loop.on("playerDied", () => {
         this.alive = false;
       }),
-      loop.on("bossDefeated", ({ tierIndex, y }) =>
-        this.onBossDefeated(loop, tierIndex, y),
+      loop.on("bossDefeated", ({ tierIndex }) =>
+        this.onBossDefeated(loop, tierIndex),
       ),
-      loop.on("spawn", () => this.stepWaveTimer(loop)),
+      loop.on("playerLanded", ({ platformId }) => {
+        if (platformId === this.pendingArenaId) this.activateNextArena(loop);
+      }),
+      loop.on("enemyStomped", ({ enemyId }) => {
+        if (enemyId === this.pendingBossId) this.activateNextArena(loop);
+      }),
     ]);
   }
 
-  /** Activate or deactivate Boss Rush and emit the initial arena layout when active. */
+  /** Activate or deactivate Boss Rush and emit the initial Wave 1 arena when active. */
   private reset(loop: EventLoop<Events>, enabled: boolean) {
     this.active = enabled;
     this.alive = true;
     this.wave = firstWaveIndex;
-    this.pendingWaveTicks = 0;
+    this.currentArenaY = startBaselineY;
+    this.nextPlatformId = 0;
     this.nextBossId = 0;
-    this.nextPickupId = 0;
     this.latestPlayerCenterX = viewport.width / centerDivisor;
+    this.pendingArenaId = null;
+    this.pendingArenaY = null;
+    this.pendingBossId = null;
+    this.pendingBossCenterX = 0;
     if (!enabled) return;
     loop.emit({
       type: "platformsReset",
-      platforms: [createFullWidthFloor(arenaFloorId, startBaselineY)],
+      platforms: [createFullWidthFloor(this.nextPlatformId++, startBaselineY)],
     });
     loop.emit({
       type: "enemiesReset",
       enemies: [
-        createBossRushBoss(
-          this.nextBossId++,
-          this.wave,
-          this.latestPlayerCenterX,
-        ),
+        createBossRushBoss(this.nextBossId++, this.wave, startBaselineY, true),
       ],
     });
     loop.emit({ type: "pickupsReset", pickups: [] });
   }
 
-  /** Award an Extra-Life Star and start the breather timer after clearing the active wave. */
-  private onBossDefeated(
-    loop: EventLoop<Events>,
-    tierIndex: number,
-    deckY: number,
-  ) {
-    if (!this.active || !this.alive || tierIndex !== this.wave) return;
+  /** Drop a 4-block ladder, the next full-width arena deck, and a waiting boss after a clear. */
+  private onBossDefeated(loop: EventLoop<Events>, tierIndex: number) {
+    if (
+      !this.active ||
+      !this.alive ||
+      tierIndex !== this.wave ||
+      this.pendingArenaId !== null
+    ) {
+      return;
+    }
+    const ladder = createBossRushLadder(
+      () => this.nextPlatformId++,
+      this.currentArenaY,
+    );
+    const nextArenaY =
+      this.currentArenaY - bossRushArenaStepBlocks * blockHeightPx;
+    const nextArena = createFullWidthFloor(this.nextPlatformId++, nextArenaY);
+    const nextBoss = createBossRushBoss(
+      this.nextBossId++,
+      this.wave + 1,
+      nextArenaY,
+      false,
+    );
+    this.pendingArenaId = nextArena.id;
+    this.pendingArenaY = nextArenaY;
+    this.pendingBossId = nextBoss.id;
+    this.pendingBossCenterX = nextBoss.x + nextBoss.width / centerDivisor;
+    const added = [...ladder, nextArena];
+    loop.emit({ type: "platformsAdded", platforms: added });
     loop.emit({
-      type: "pickupsAdded",
-      pickups: [createExtraLifePickup(this.nextPickupId++, deckY)],
+      type: "platformsDropped",
+      platformIds: added.map((platform) => platform.id),
     });
-    this.pendingWaveTicks = bossRushWaveDelayTicks;
+    loop.emit({ type: "bossRushArenaUnlocked", arenaY: nextArenaY });
+    loop.emit({ type: "enemiesAdded", enemies: [nextBoss] });
   }
 
-  /** Count down the inter-wave breather and spawn the next boss on the opposite side. */
-  private stepWaveTimer(loop: EventLoop<Events>) {
-    if (!this.active || !this.alive || this.pendingWaveTicks <= 0) return;
-    this.pendingWaveTicks--;
-    if (this.pendingWaveTicks > 0) return;
+  /** Advance wave state, glide the camera to the new arena, and wake its waiting boss. */
+  private activateNextArena(loop: EventLoop<Events>) {
+    if (
+      !this.active ||
+      !this.alive ||
+      this.pendingArenaY === null ||
+      this.pendingBossId === null
+    ) {
+      return;
+    }
     this.wave++;
-    loop.emit({
-      type: "enemiesAdded",
-      enemies: [
-        createBossRushBoss(
-          this.nextBossId++,
-          this.wave,
-          this.latestPlayerCenterX,
-        ),
-      ],
-    });
+    this.currentArenaY = this.pendingArenaY;
+    const bossId = this.pendingBossId;
+    const vx =
+      this.latestPlayerCenterX > this.pendingBossCenterX
+        ? bossBigConfig.speedPxPerSec
+        : -bossBigConfig.speedPxPerSec;
+    this.pendingArenaId = null;
+    this.pendingArenaY = null;
+    this.pendingBossId = null;
+    loop.emit({ type: "bossRushArenaEntered", arenaY: this.currentArenaY });
+    loop.emit({ type: "bossActivated", enemyId: bossId, vx });
   }
 }
