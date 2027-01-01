@@ -189,8 +189,8 @@ const cueSpecs: Record<CueName, ToneSpec> = {
   },
 };
 
-const musicVolume = 0.55;
-const bossRushMusicVolume = 0.6;
+const musicVolume = 0.58;
+const bossRushMusicVolume = 0.64;
 
 const cueVolumes: Record<CueName, number> = {
   jump: 0.8,

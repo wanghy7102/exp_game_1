@@ -102,7 +102,7 @@ describe("SynthCues & SoundEffects", () => {
     expect(synthesizeAmbientLoop()).toMatch(/^data:audio\/wav;base64,/);
 
     const song = synthesizeAmbientLoopSamples();
-    expect(song).toHaveLength(338_688);
+    expect(song).toHaveLength(282_240);
     expect(song).toEqual(synthesizeAmbientLoopSamples());
     let peak = 0;
     let allFinite = true;
@@ -113,23 +113,28 @@ describe("SynthCues & SoundEffects", () => {
       if (sample > peak) peak = sample;
     }
     expect(allFinite).toBe(true);
-    expect(peak).toBeGreaterThan(0.1);
+    expect(peak).toBeGreaterThan(0.15);
     expect(peak).toBeLessThanOrEqual(1);
     expect(Math.abs(song[0] ?? 1)).toBe(0);
     expect(Math.abs(song[song.length - 1] ?? 1)).toBe(0);
 
-    // Keep the lead score strictly in the warmer lower register (<= C5 / MIDI 72).
+    // Climb battle theme uses the promoted G3–A4 (MIDI 55–69) D-minor register.
     const stepSum = leadMelody.reduce((sum, [, steps]) => sum + steps, 0);
+    const minMidi = leadMelody.reduce(
+      (min, [midi]) => (midi > 0 && midi < min ? midi : min),
+      Infinity,
+    );
     const maxMidi = leadMelody.reduce(
       (max, [midi]) => (midi > max ? midi : max),
       0,
     );
     expect(stepSum).toBe(totalSteps);
-    expect(maxMidi).toBeLessThanOrEqual(72);
+    expect(minMidi).toBeGreaterThanOrEqual(55);
+    expect(maxMidi).toBeLessThanOrEqual(69);
 
-    // Boss Rush battle theme: 12.8 s (282,240 samples), exciting low-mid register (<= A4 / MIDI 69).
+    // Boss Rush epic theme: 10.24 s (225,792 samples), fast E-minor register (B3–B4 / MIDI 59–71).
     const rushSong = synthesizeBossRushLoopSamples();
-    expect(rushSong).toHaveLength(282_240);
+    expect(rushSong).toHaveLength(225_792);
     expect(rushSong).toEqual(synthesizeBossRushLoopSamples());
     expect(rushSong).not.toEqual(song);
     let rushPeak = 0;
@@ -150,17 +155,17 @@ describe("SynthCues & SoundEffects", () => {
       (sum, [, steps]) => sum + steps,
       0,
     );
-    const rushMaxMidi = bossRushLeadMelody.reduce(
-      (max, [midi]) => (midi > max ? midi : max),
-      0,
-    );
     const rushMinMidi = bossRushLeadMelody.reduce(
       (min, [midi]) => (midi > 0 && midi < min ? midi : min),
       Infinity,
     );
+    const rushMaxMidi = bossRushLeadMelody.reduce(
+      (max, [midi]) => (midi > max ? midi : max),
+      0,
+    );
     expect(rushStepSum).toBe(bossRushTotalSteps);
-    expect(rushMinMidi).toBeGreaterThanOrEqual(55);
-    expect(rushMaxMidi).toBeLessThanOrEqual(69);
+    expect(rushMinMidi).toBeGreaterThanOrEqual(59);
+    expect(rushMaxMidi).toBeLessThanOrEqual(71);
   });
 
   it("gates playback before gesture, maps all cues, and ignores soft landings", () => {
