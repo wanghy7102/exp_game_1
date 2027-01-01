@@ -11,13 +11,14 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 ## Render layer order (back to front)
 
 1. Tower background (parallax masonry) and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
-2. Platforms (**Normal**, **Bouncy**, **Dangerous**)
-3. Floating **Extra-Life Star** pickups
-4. Patrol enemies
-5. Player character (with clear landing/jump/fast-fall silhouette and post-rescue golden aura)
-6. Transient effects and particles (skipped/toned down under reduced motion)
-7. Unboxed in-game HUD (block score, best score, 2× player-icon extra-life counter, pause, mute) and on-screen touch controls (touch/mobile)
-8. Accessible modal/screen overlays (`title`, `paused`, `gameover`)
+2. Subtle darker-background suspension chains on both sides of all platforms (moving with platform drop-in and bouncy compression, fading smoothly below the viewport)
+3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
+4. Floating **Extra-Life Star** pickups
+5. Patrol enemies
+6. Player character (with clear landing/jump/fast-fall silhouette and post-rescue golden aura)
+7. Transient effects and particles (skipped/toned down under reduced motion)
+8. Unboxed in-game HUD (block score, best score, 2× player-icon extra-life counter, pause, mute) and on-screen touch controls (touch/mobile)
+9. Accessible modal/screen overlays (`title`, `paused`, `gameover`)
 
 ## Contrast and non-color signifiers
 

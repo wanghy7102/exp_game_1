@@ -14,6 +14,7 @@ import type {
   Platform,
 } from "../events/types";
 import { syncEnemiesWithDrops } from "./DrawBoss";
+import { drawPlatformChains } from "./DrawChains";
 import {
   drawBouncyPlatform,
   drawDangerEdge,
@@ -193,6 +194,7 @@ export class GameRenderer {
     graphics.clear();
     graphics.fillStyle(palette.background).fillRect(0, 0, width, height);
     drawMasonryBackdrop(graphics, this.cameraTop);
+    this.drawChains(graphics, shake.x, shake.y);
     this.drawPlatforms(graphics, shake.x, shake.y);
     const starTicks = this.reducedMotion ? 0 : this.animTicks;
     drawExtraLifePickups(
@@ -218,6 +220,24 @@ export class GameRenderer {
     this.drawParticles(graphics, shake.x, shake.y);
     drawWalls(graphics, this.cameraTop);
     if (this.cameraTop < 0) drawDangerEdge(graphics);
+  }
+
+  /** Draw subtle background-toned chains behind both sides of every platform. */
+  private drawChains(
+    graphics: Phaser.GameObjects.Graphics,
+    sx: number,
+    sy: number,
+  ) {
+    for (const platform of this.platforms) {
+      const dropY = this.effects.platformDropOffset(platform.id);
+      const press =
+        platform.kind === "bouncy" && this.effects.bounceFlash(platform.id) > 0
+          ? 3
+          : 0;
+      const anchorY =
+        Math.round(platform.y - this.cameraTop) + sy + dropY + press;
+      drawPlatformChains(graphics, platform, platform.x + sx, anchorY);
+    }
   }
 
   /** Draw all visible platforms with shape-distinct pixel silhouettes. */

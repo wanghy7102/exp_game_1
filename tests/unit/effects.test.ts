@@ -1,5 +1,13 @@
+import type Phaser from "phaser";
 import { describe, expect, it } from "vitest";
+import { cameraConfig, viewport } from "../../src/config";
+import {
+  chainInsetPx,
+  computeChainAlpha,
+  drawPlatformChains,
+} from "../../src/rendering/DrawChains";
 import { VisualEffects } from "../../src/rendering/Effects";
+import { palette } from "../../src/rendering/palette";
 
 describe("VisualEffects", () => {
   it("emits, steps, expires particles, and produces bounded decaying shake", () => {
@@ -122,5 +130,56 @@ describe("VisualEffects", () => {
     fx.step();
     fx.reset();
     expect(fx.platformDropOffset(42)).toBe(0);
+  });
+
+  it("fades and draws darker-background platform chains symmetrically on both sides", () => {
+    expect(computeChainAlpha(0)).toBe(0);
+    expect(computeChainAlpha(-10)).toBe(0);
+    expect(computeChainAlpha(300)).toBe(1);
+    expect(computeChainAlpha(viewport.height)).toBe(1);
+    expect(
+      computeChainAlpha(viewport.height + cameraConfig.cullBelowPx / 2),
+    ).toBeCloseTo(0.5);
+    expect(computeChainAlpha(viewport.height + cameraConfig.cullBelowPx)).toBe(
+      0,
+    );
+
+    const calls: { color: number; alpha?: number; x?: number }[] = [];
+    const mockG = {
+      fillStyle(color: number, alpha?: number) {
+        calls.push({ color, alpha });
+        return mockG;
+      },
+      fillRect(x: number) {
+        calls.push({ color: -1, x });
+        return mockG;
+      },
+    } as unknown as Phaser.GameObjects.Graphics;
+
+    const platform = {
+      id: 1,
+      x: 100,
+      y: 200,
+      width: 96,
+      height: 14,
+      kind: "normal" as const,
+    };
+
+    // Skips drawing completely when alpha is 0.
+    drawPlatformChains(mockG, platform, 100, 0);
+    expect(calls).toHaveLength(0);
+
+    // Draws both left (x + 8) and right (x + width - 8) chains using darker background tones.
+    drawPlatformChains(mockG, platform, 100, 120);
+    const styles = calls.filter((c) => c.color !== -1);
+    expect(
+      styles.some((s) => s.color === palette.chainDark && s.alpha === 1),
+    ).toBe(true);
+    expect(
+      styles.some((s) => s.color === palette.chainLink && s.alpha === 1),
+    ).toBe(true);
+    const xs = calls.filter((c) => c.x !== undefined).map((c) => c.x);
+    expect(xs).toContain(100 + chainInsetPx - 1);
+    expect(xs).toContain(100 + platform.width - chainInsetPx - 1);
   });
 });
