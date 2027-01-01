@@ -45,7 +45,12 @@ export class StorageAdapter<T> implements StorageProvider<T> {
     }
   }
 }
-const rankingKey = "exp-game-1:scores:v1";
+/** Persistent localStorage key for classic Climb mode rankings. */
+export const climbRankingKey = "exp-game-1:scores:v1";
+
+/** Persistent localStorage key for Boss Rush mode rankings. */
+export const bossRushRankingKey = "exp-game-1:boss-rush-scores:v1";
+
 const isValidScore = (n: unknown): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
@@ -53,11 +58,12 @@ const isValidScore = (n: unknown): n is number =>
 export function readLocalRanking(
   limit: number,
   backend?: Backend,
+  key = climbRankingKey,
 ): readonly number[] {
   if (!Number.isSafeInteger(limit) || limit < 1)
     throw new RangeError("Invalid ranking size");
   const scores = new StorageAdapter(
-    rankingKey,
+    key,
     (v): v is number[] => Array.isArray(v) && v.every(isValidScore),
     () => [],
     backend,
@@ -72,11 +78,12 @@ export function readLocalRanking(
 export function localRanking(
   limit: number,
   backend?: Backend,
+  key = climbRankingKey,
 ): LeaderboardProvider {
   if (!Number.isSafeInteger(limit) || limit < 1)
     throw new RangeError("Invalid ranking size");
   const scores = new StorageAdapter(
-    rankingKey,
+    key,
     (v): v is number[] => Array.isArray(v) && v.every(isValidScore),
     () => [],
     backend,

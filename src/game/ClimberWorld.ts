@@ -6,6 +6,7 @@ import { PickupManager } from "../entities/PickupManager";
 import { PlatformField } from "../entities/PlatformField";
 import { Player } from "../entities/Player";
 import { ScoreTracker } from "../entities/ScoreTracker";
+import { BossRushArena } from "./BossRushArena";
 import { CollisionResolver } from "./CollisionResolver";
 import { PlatformGenerator } from "./PlatformGenerator";
 import { scheduleTicks } from "./TickScheduler";
@@ -19,6 +20,7 @@ export function connectClimberWorld(loop: EventLoop<Events>) {
   return combineUnsubscribes([
     scheduleTicks(loop),
     new PlatformGenerator().connect(loop),
+    new BossRushArena().connect(loop),
     new PlatformField().connect(loop),
     new EnemyManager().connect(loop),
     new PickupManager().connect(loop),

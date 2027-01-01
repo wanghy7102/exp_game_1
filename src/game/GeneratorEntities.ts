@@ -58,6 +58,23 @@ const longNormalChance = 0.32;
 const coinFlipThreshold = 0.5;
 const enemyUnlockTier = 5;
 const enemyChance = 0.18;
+const dangerousUnlockTier = 3;
+const dangerousChance = 0.28;
+
+/** Optionally spawn a Dangerous spike platform clear of corridors, ceilings, pads, and enemies. */
+export function createTierHazard(
+  id: number,
+  hasEnemy: boolean,
+  ctx: HazardPlacementContext,
+  rng: () => number,
+): Platform | undefined {
+  const skip =
+    hasEnemy ||
+    ctx.safe.kind !== "normal" ||
+    ctx.tierIndex < dangerousUnlockTier ||
+    rng() >= dangerousChance;
+  return skip ? undefined : createOptionalHazard(id, ctx, rng);
+}
 
 /** Optionally spawn a patrol enemy clear of bouncy pads and adjacent enemy tiers. */
 export function createOptionalEnemy(

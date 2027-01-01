@@ -1,4 +1,6 @@
 import type { PlayableAudio } from "./AudioManager";
+import { synthesizeBossRushSongSamples } from "./BossRushSong";
+import { synthesizeSongSamples } from "./SongSynth";
 import { createWebAudioBank, getAudioContextCtor } from "./WebAudioBank";
 
 export type CueName =
@@ -15,6 +17,7 @@ export type CueName =
 
 export interface SynthAudioBank {
   readonly music: PlayableAudio;
+  readonly bossRushMusic?: PlayableAudio;
   readonly cues: Record<CueName, PlayableAudio>;
 }
 
@@ -28,9 +31,10 @@ interface ToneSpec {
   readonly wave: Waveform;
 }
 
-const sampleRateHz = 11_025;
+const sampleRateHz = 22_050;
 const wavHeaderBytes = 44;
 const bytesPerSample = 2;
+const binaryChunkSize = 8192;
 
 /** Encode normalized [-1, 1] mono samples into a base64 PCM WAV data URL. */
 export function encodeWavDataUrl(
@@ -66,10 +70,11 @@ export function encodeWavDataUrl(
     );
   }
   const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++)
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  return `data:audio/wav;base64,${btoa(binary)}`;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += binaryChunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + binaryChunkSize)));
+  }
+  return `data:audio/wav;base64,${btoa(chunks.join(""))}`;
 }
 
 /** Sample one waveform oscillator at phase [0, 1). */
@@ -96,29 +101,19 @@ export function synthesizeTone(spec: ToneSpec): Float32Array {
   return out;
 }
 
-/** Synthesize normalized PCM samples for the 1.6 s looping arpeggio bed. */
+/** Synthesize normalized PCM samples for the 8-bar looping warm synth soundtrack. */
 export function synthesizeAmbientLoopSamples(): Float32Array {
-  const notes = [220, 261.63, 329.63, 293.66];
-  const noteSec = 0.4;
-  const noteSamples = Math.round(noteSec * sampleRateHz);
-  const out = new Float32Array(notes.length * noteSamples);
-  for (let n = 0; n < notes.length; n++) {
-    const freq = notes[n] ?? 220;
-    const tone = synthesizeTone({
-      startHz: freq,
-      endHz: freq,
-      durationSec: noteSec,
-      volume: 0.06,
-      wave: "triangle",
-    });
-    out.set(tone, n * noteSamples);
-  }
-  return out;
+  return synthesizeSongSamples(sampleRateHz);
 }
 
-/** Synthesize a subtle 1.6 s looping arpeggio bed encoded as a WAV data URL. */
+/** Synthesize the 8-bar looping warm synth soundtrack encoded as a WAV data URL. */
 export function synthesizeAmbientLoop(): string {
   return encodeWavDataUrl(synthesizeAmbientLoopSamples());
+}
+
+/** Synthesize normalized PCM samples for the 8-bar looping Boss Rush battle soundtrack. */
+export function synthesizeBossRushLoopSamples(): Float32Array {
+  return synthesizeBossRushSongSamples(sampleRateHz);
 }
 
 const cueSpecs: Record<CueName, ToneSpec> = {
@@ -194,7 +189,8 @@ const cueSpecs: Record<CueName, ToneSpec> = {
   },
 };
 
-const musicVolume = 0.5;
+const musicVolume = 0.58;
+const bossRushMusicVolume = 0.64;
 
 const cueVolumes: Record<CueName, number> = {
   jump: 0.8,
@@ -212,6 +208,7 @@ const cueVolumes: Record<CueName, number> = {
 /** Build PCM WAV HTMLAudioElements as fallback when Web Audio is unavailable. */
 function createHtmlAudioBank(
   musicSamples: Float32Array,
+  bossRushSamples: Float32Array,
   cueSamples: Record<CueName, Float32Array>,
 ): SynthAudioBank {
   const makeAudio = (src: string, volume: number) => {
@@ -224,6 +221,10 @@ function createHtmlAudioBank(
     makeAudio(encodeWavDataUrl(cueSamples[name]), cueVolumes[name]);
   return {
     music: makeAudio(encodeWavDataUrl(musicSamples), musicVolume),
+    bossRushMusic: makeAudio(
+      encodeWavDataUrl(bossRushSamples),
+      bossRushMusicVolume,
+    ),
     cues: {
       jump: makeCue("jump"),
       bounce: makeCue("bounce"),
@@ -239,10 +240,9 @@ function createHtmlAudioBank(
   };
 }
 
-/** Generate original synth cues and ambient loop via Web Audio (with WAV fallback). */
-export function createSynthAudioBank(): SynthAudioBank {
-  const musicSamples = synthesizeAmbientLoopSamples();
-  const cueSamples: Record<CueName, Float32Array> = {
+/** Synthesize all one-shot gameplay and UI sound effect buffers. */
+function synthesizeCueSamples(): Record<CueName, Float32Array> {
+  return {
     jump: synthesizeTone(cueSpecs.jump),
     bounce: synthesizeTone(cueSpecs.bounce),
     land: synthesizeTone(cueSpecs.land),
@@ -254,8 +254,17 @@ export function createSynthAudioBank(): SynthAudioBank {
     die: synthesizeTone(cueSpecs.die),
     ui: synthesizeTone(cueSpecs.ui),
   };
+}
+
+/** Generate original synth cues and soundtracks via Web Audio (with WAV fallback). */
+export function createSynthAudioBank(): SynthAudioBank {
+  const musicSamples = synthesizeAmbientLoopSamples();
+  const bossRushSamples = synthesizeBossRushLoopSamples();
+  const cueSamples = synthesizeCueSamples();
   const ContextCtor = getAudioContextCtor();
-  if (!ContextCtor) return createHtmlAudioBank(musicSamples, cueSamples);
+  if (!ContextCtor) {
+    return createHtmlAudioBank(musicSamples, bossRushSamples, cueSamples);
+  }
   const spec = (name: CueName) => ({
     samples: cueSamples[name],
     volume: cueVolumes[name],
@@ -263,6 +272,7 @@ export function createSynthAudioBank(): SynthAudioBank {
   return createWebAudioBank({
     sampleRate: sampleRateHz,
     music: { samples: musicSamples, volume: musicVolume },
+    bossRushMusic: { samples: bossRushSamples, volume: bossRushMusicVolume },
     cues: {
       jump: spec("jump"),
       bounce: spec("bounce"),

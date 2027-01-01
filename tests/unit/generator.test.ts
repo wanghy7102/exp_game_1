@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  bossBigConfig,
   extraLifeBounds,
   extraLifeIntervalBlocks,
   platformDefaults,
@@ -402,7 +403,11 @@ describe("PlatformGenerator", () => {
     expect(
       enemies.filter((e) => e.bossTier === extraLifeIntervalBlocks),
     ).toEqual([
-      expect.objectContaining({ kind: "bossBig", hp: 10, maxHp: 10 }),
+      expect.objectContaining({
+        kind: "bossBig",
+        hp: bossBigConfig.hp,
+        maxHp: bossBigConfig.hp,
+      }),
     ]);
 
     loop.emit({
@@ -432,7 +437,11 @@ describe("PlatformGenerator", () => {
     );
     expect(secondApproachBouncy).toHaveLength(0);
     expect(enemies.filter((e) => e.bossTier === secondTier)).toEqual([
-      expect.objectContaining({ kind: "bossBig", hp: 10, maxHp: 10 }),
+      expect.objectContaining({
+        kind: "bossBig",
+        hp: bossBigConfig.hp,
+        maxHp: bossBigConfig.hp,
+      }),
     ]);
     loop.emit({
       type: "bossDefeated",

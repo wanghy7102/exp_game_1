@@ -1,6 +1,6 @@
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Events } from "../events/types";
-import { AudioManager, type PlayableAudio } from "./AudioManager";
+import { AudioManager, rewindSafely, type PlayableAudio } from "./AudioManager";
 import type { CueName } from "./SynthCues";
 
 export const cueCooldownMs = 45;
@@ -8,6 +8,7 @@ export const hardLandingVyPxPerSec = 500;
 
 export interface SoundEffectsOptions {
   readonly music: PlayableAudio;
+  readonly bossRushMusic?: PlayableAudio;
   readonly cues: Record<CueName, PlayableAudio>;
   readonly initialMuted: boolean;
   readonly getBestScore: () => number;
@@ -57,8 +58,27 @@ export class SoundEffects {
         window.removeEventListener("click", unlock);
       }
       this.stopStandaloneCues();
+      this.options.music.pause();
+      rewindSafely(this.options.music);
+      if (this.options.bossRushMusic) {
+        this.options.bossRushMusic.pause();
+        rewindSafely(this.options.bossRushMusic);
+      }
       this.manager.dispose();
     };
+  }
+
+  /** Select and activate the soundtrack owning the restarted game mode. */
+  private selectMusicForRestart(mode?: string, fixture?: string) {
+    const useBossRush =
+      mode === "bossRush" &&
+      fixture === undefined &&
+      this.options.bossRushMusic !== undefined;
+    this.manager.setMusic(
+      useBossRush && this.options.bossRushMusic
+        ? this.options.bossRushMusic
+        : this.options.music,
+    );
   }
 
   /** Map EventLoop gameplay facts and audio preferences onto sound cues. */
@@ -69,7 +89,8 @@ export class SoundEffects {
         this.manager.setMuted(muted);
         if (muted) this.stopStandaloneCues();
       }),
-      loop.on("restart", () => {
+      loop.on("restart", ({ mode, fixture }) => {
+        this.selectMusicForRestart(mode, fixture);
         this.priorBest = this.options.getBestScore();
         this.bestChimePlayed = false;
         this.stopCue("die");

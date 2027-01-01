@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  bossRushLeadMelody,
+  bossRushTotalSteps,
+} from "../../src/audio/BossRushScore";
+import { leadMelody, totalSteps } from "../../src/audio/SongScore";
+import {
   cueCooldownMs,
   hardLandingVyPxPerSec,
   SoundEffects,
@@ -8,6 +13,8 @@ import type { CueName } from "../../src/audio/SynthCues";
 import {
   encodeWavDataUrl,
   synthesizeAmbientLoop,
+  synthesizeAmbientLoopSamples,
+  synthesizeBossRushLoopSamples,
   synthesizeTone,
 } from "../../src/audio/SynthCues";
 import {
@@ -33,6 +40,7 @@ function makeMockMedia() {
 function createAudioHarness(initialMuted = false, best = 2) {
   const loop = new EventLoop<Events>();
   const music = makeMockMedia();
+  const bossRushMusic = makeMockMedia();
   const cues: Record<CueName, HTMLMediaElement> = {
     jump: makeMockMedia(),
     bounce: makeMockMedia(),
@@ -49,6 +57,7 @@ function createAudioHarness(initialMuted = false, best = 2) {
   let bestScore = best;
   const sfx = new SoundEffects({
     music,
+    bossRushMusic,
     cues,
     initialMuted,
     getBestScore: () => bestScore,
@@ -58,6 +67,7 @@ function createAudioHarness(initialMuted = false, best = 2) {
   return {
     loop,
     music,
+    bossRushMusic,
     cues,
     sfx,
     dispose,
@@ -90,6 +100,72 @@ describe("SynthCues & SoundEffects", () => {
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
     expect(String.fromCharCode(...bytes.slice(8, 12))).toBe("WAVE");
     expect(synthesizeAmbientLoop()).toMatch(/^data:audio\/wav;base64,/);
+
+    const song = synthesizeAmbientLoopSamples();
+    expect(song).toHaveLength(282_240);
+    expect(song).toEqual(synthesizeAmbientLoopSamples());
+    let peak = 0;
+    let allFinite = true;
+    for (let i = 0; i < song.length; i++) {
+      const value = song[i] ?? Number.NaN;
+      if (!Number.isFinite(value)) allFinite = false;
+      const sample = Math.abs(value);
+      if (sample > peak) peak = sample;
+    }
+    expect(allFinite).toBe(true);
+    expect(peak).toBeGreaterThan(0.15);
+    expect(peak).toBeLessThanOrEqual(1);
+    expect(Math.abs(song[0] ?? 1)).toBe(0);
+    expect(Math.abs(song[song.length - 1] ?? 1)).toBe(0);
+
+    // Climb battle theme uses the promoted G3–A4 (MIDI 55–69) D-minor register.
+    const stepSum = leadMelody.reduce((sum, [, steps]) => sum + steps, 0);
+    const minMidi = leadMelody.reduce(
+      (min, [midi]) => (midi > 0 && midi < min ? midi : min),
+      Infinity,
+    );
+    const maxMidi = leadMelody.reduce(
+      (max, [midi]) => (midi > max ? midi : max),
+      0,
+    );
+    expect(stepSum).toBe(totalSteps);
+    expect(minMidi).toBeGreaterThanOrEqual(55);
+    expect(maxMidi).toBeLessThanOrEqual(69);
+
+    // Boss Rush epic theme: 10.24 s (225,792 samples), fast E-minor register (B3–B4 / MIDI 59–71).
+    const rushSong = synthesizeBossRushLoopSamples();
+    expect(rushSong).toHaveLength(225_792);
+    expect(rushSong).toEqual(synthesizeBossRushLoopSamples());
+    expect(rushSong).not.toEqual(song);
+    let rushPeak = 0;
+    let rushFinite = true;
+    for (let i = 0; i < rushSong.length; i++) {
+      const value = rushSong[i] ?? Number.NaN;
+      if (!Number.isFinite(value)) rushFinite = false;
+      const sample = Math.abs(value);
+      if (sample > rushPeak) rushPeak = sample;
+    }
+    expect(rushFinite).toBe(true);
+    expect(rushPeak).toBeGreaterThan(0.15);
+    expect(rushPeak).toBeLessThanOrEqual(1);
+    expect(Math.abs(rushSong[0] ?? 1)).toBe(0);
+    expect(Math.abs(rushSong[rushSong.length - 1] ?? 1)).toBe(0);
+
+    const rushStepSum = bossRushLeadMelody.reduce(
+      (sum, [, steps]) => sum + steps,
+      0,
+    );
+    const rushMinMidi = bossRushLeadMelody.reduce(
+      (min, [midi]) => (midi > 0 && midi < min ? midi : min),
+      Infinity,
+    );
+    const rushMaxMidi = bossRushLeadMelody.reduce(
+      (max, [midi]) => (midi > max ? midi : max),
+      0,
+    );
+    expect(rushStepSum).toBe(bossRushTotalSteps);
+    expect(rushMinMidi).toBeGreaterThanOrEqual(59);
+    expect(rushMaxMidi).toBeLessThanOrEqual(71);
   });
 
   it("gates playback before gesture, maps all cues, and ignores soft landings", () => {
@@ -191,6 +267,80 @@ describe("SynthCues & SoundEffects", () => {
     h.advance(100);
     h.loop.emit({ type: "playerDied", reason: "fall" });
     expect(h.cues.die.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches automatically between Climb and Boss Rush soundtracks and cleans up both on dispose", () => {
+    const h = createAudioHarness(false, 0);
+    h.sfx.activate();
+    h.loop.emit({ type: "restart", seed: 1, mode: "bossRush" });
+    expect(h.music.pause).toHaveBeenCalled();
+    expect(h.music.currentTime).toBe(0);
+    expect(h.bossRushMusic.play).toHaveBeenCalledTimes(1);
+
+    h.bossRushMusic.currentTime = 4.2;
+    h.loop.emit({ type: "restart", seed: 2, mode: "climb" });
+    expect(h.bossRushMusic.pause).toHaveBeenCalled();
+    expect(h.bossRushMusic.currentTime).toBe(0);
+    expect(h.music.play).toHaveBeenCalledTimes(2);
+
+    // Fixture mode stays on the Climb track even if mode is bossRush.
+    h.loop.emit({
+      type: "restart",
+      seed: 3,
+      mode: "bossRush",
+      fixture: "boss",
+    });
+    expect(h.bossRushMusic.play).toHaveBeenCalledTimes(1);
+
+    h.dispose();
+    expect(h.music.currentTime).toBe(0);
+    expect(h.bossRushMusic.currentTime).toBe(0);
+  });
+
+  it("survives unseekable HTMLAudio currentTime setters during mode switch", () => {
+    const throwingTrack = () =>
+      ({
+        play: vi.fn(async () => {}),
+        pause: vi.fn(),
+        paused: true,
+        loop: false,
+        onended: null,
+        get currentTime() {
+          return 0;
+        },
+        set currentTime(_v: number) {
+          throw new Error("InvalidStateError");
+        },
+      }) as unknown as HTMLMediaElement;
+    const loop = new EventLoop<Events>();
+    const music = throwingTrack();
+    const bossRushMusic = throwingTrack();
+    const cues: Record<CueName, HTMLMediaElement> = {
+      jump: makeMockMedia(),
+      bounce: makeMockMedia(),
+      land: makeMockMedia(),
+      stomp: makeMockMedia(),
+      best: makeMockMedia(),
+      extraLife: makeMockMedia(),
+      rescue: makeMockMedia(),
+      bossClear: makeMockMedia(),
+      die: makeMockMedia(),
+      ui: makeMockMedia(),
+    };
+    const sfx = new SoundEffects({
+      music,
+      bossRushMusic,
+      cues,
+      initialMuted: false,
+      getBestScore: () => 0,
+    });
+    const dispose = sfx.connect(loop);
+    sfx.activate();
+    expect(() =>
+      loop.emit({ type: "restart", seed: 1, mode: "bossRush" }),
+    ).not.toThrow();
+    expect(bossRushMusic.play).toHaveBeenCalledTimes(1);
+    expect(() => dispose()).not.toThrow();
   });
 });
 
@@ -451,5 +601,32 @@ describe("WebAudioBank", () => {
     await bank.music.play();
     await bank.cues.jump.play();
     expect(bank.music.paused).toBe(true);
+  });
+
+  it("prevents ghost looping voices when switching/pausing tracks in the same tick on a running AudioContext", async () => {
+    const { MockAudioContext, contexts } = createMockAudioContextFactory();
+    const bank = createWebAudioBank({
+      sampleRate: 1000,
+      music: { samples: new Float32Array(2000), volume: 0.5 },
+      bossRushMusic: { samples: new Float32Array(2000), volume: 0.6 },
+      cues: { jump: { samples: new Float32Array(100), volume: 0.8 } },
+      createContext: MockAudioContext,
+    });
+    if (!bank.bossRushMusic) throw new Error("Expected bossRushMusic track");
+
+    // Start Climb so AudioContext is already running.
+    await bank.music.play();
+    const ctx = contexts[0];
+    if (!ctx) throw new Error("Expected running AudioContext");
+    expect(ctx.sources).toHaveLength(1);
+
+    // Same-tick play + pause on Boss Rush must not spawn a ghost voice on the next microtask.
+    const pendingRush = bank.bossRushMusic.play();
+    bank.bossRushMusic.pause();
+    await pendingRush;
+    expect(ctx.sources).toHaveLength(1);
+    expect(bank.bossRushMusic.paused).toBe(true);
+
+    bank.music.dispose?.();
   });
 });

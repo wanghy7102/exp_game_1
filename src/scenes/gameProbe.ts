@@ -26,6 +26,7 @@ export function readProbeFixture(): FixtureMode | undefined {
 
 const probeDatasetKeys = [
   "screen",
+  "mode",
   "score",
   "playerX",
   "playerY",
@@ -43,6 +44,17 @@ function clearProbeDataset(canvas: HTMLCanvasElement) {
   for (const key of probeDatasetKeys) delete canvas.dataset[key];
 }
 
+/** Reset per-run probe counters and record the active mode on restart. */
+function resetProbeCounters(canvas: HTMLCanvasElement, mode?: string) {
+  canvas.dataset.mode = mode ?? "climb";
+  delete canvas.dataset.deathReason;
+  canvas.dataset.stomps = "0";
+  canvas.dataset.bounces = "0";
+  canvas.dataset.lives = "0";
+  canvas.dataset.rescues = "0";
+  canvas.dataset.bossClears = "0";
+}
+
 /** Subscribe probe dataset listeners to gameplay and render events. */
 function bindProbeListeners(
   loop: EventLoop<Events>,
@@ -53,14 +65,7 @@ function bindProbeListeners(
     canvas.dataset[key] = String(Number(canvas.dataset[key] ?? 0) + 1);
   };
   return combineUnsubscribes([
-    loop.on("restart", () => {
-      delete canvas.dataset.deathReason;
-      canvas.dataset.stomps = "0";
-      canvas.dataset.bounces = "0";
-      canvas.dataset.lives = "0";
-      canvas.dataset.rescues = "0";
-      canvas.dataset.bossClears = "0";
-    }),
+    loop.on("restart", ({ mode }) => resetProbeCounters(canvas, mode)),
     loop.on("livesUpdated", ({ lives }) => {
       canvas.dataset.lives = String(lives);
     }),

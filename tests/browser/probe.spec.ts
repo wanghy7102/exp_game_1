@@ -9,12 +9,14 @@ test("probe is restricted to the fixture server", async ({ page }) => {
   expect(
     await page.locator("canvas").getAttribute("data-death-reason"),
   ).toBeNull();
+  expect(await page.locator("canvas").getAttribute("data-mode")).toBeNull();
 
   await page.goto("http://127.0.0.1:4174/?seed=42");
   const canvas = page.locator("canvas");
   await expect(canvas).toHaveAttribute("data-screen", "title");
   await page.getByRole("button", { name: "Play" }).click();
   await expect(canvas).toHaveAttribute("data-screen", "playing");
+  await expect(canvas).toHaveAttribute("data-mode", "climb");
   await expect(canvas).toHaveAttribute("data-score", "0");
   await expect(canvas).toHaveAttribute("data-player-x", /\d+/);
   const startY = Number(await canvas.getAttribute("data-player-y"));
@@ -24,6 +26,12 @@ test("probe is restricted to the fixture server", async ({ page }) => {
     .poll(async () => Number(await canvas.getAttribute("data-player-y")))
     .toBeLessThan(startY);
   await page.keyboard.up("KeyW");
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Title" }).click();
+  await page.getByRole("button", { name: "Boss Rush" }).click();
+  await expect(canvas).toHaveAttribute("data-mode", "bossRush");
+  await expect(canvas).toHaveAttribute("data-camera-top", "0");
 });
 
 test("browser-test fixtures verify bouncy, dangerous, and stomp outcomes", async ({

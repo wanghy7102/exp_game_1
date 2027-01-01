@@ -1,17 +1,20 @@
-import type { ClimberAction } from "../events/types";
+import type { ClimberAction, GameMode } from "../events/types";
 
 export type Screen = "title" | "playing" | "paused" | "gameover";
 
 export interface GameDom {
   readonly panels: ReadonlyMap<Screen, HTMLElement>;
+  readonly hudScoreLabel: HTMLElement;
   readonly hudScore: HTMLElement;
   readonly hudBest: HTMLElement;
   readonly hudLivesValue: HTMLElement;
   readonly titleBest: HTMLElement;
+  readonly titleBossBest: HTMLElement;
   readonly finalScore: HTMLElement;
   readonly newBestBadge: HTMLElement;
   readonly rankingList: HTMLElement;
   readonly playButton: HTMLButtonElement;
+  readonly bossRushButton: HTMLButtonElement;
   readonly pauseButton: HTMLButtonElement;
   readonly resumeButton: HTMLButtonElement;
   readonly pausedRestartButton: HTMLButtonElement;
@@ -58,14 +61,17 @@ export function queryGameDom(): GameDom {
       ["paused", byId("screen-paused")],
       ["gameover", byId("screen-gameover")],
     ]),
+    hudScoreLabel: byId("hud-score-label"),
     hudScore: byId("hud-score"),
     hudBest: byId("hud-best"),
     hudLivesValue: byId("hud-lives-value"),
     titleBest: byId("title-best"),
+    titleBossBest: byId("title-boss-best"),
     finalScore: byId("final-score"),
     newBestBadge: byId("new-best"),
     rankingList: byId("ranking-list"),
     playButton: buttonById("btn-play"),
+    bossRushButton: buttonById("btn-boss-rush"),
     pauseButton: buttonById("btn-pause"),
     resumeButton: buttonById("btn-resume"),
     pausedRestartButton: buttonById("btn-restart-paused"),
@@ -113,11 +119,24 @@ export function syncLivesUi(dom: GameDom, lives: number) {
   dom.hudLivesValue.textContent = String(lives);
 }
 
-/** Update visible best-score badges on Title and Playing HUD. */
-export function syncBestScore(dom: GameDom, best: number) {
-  dom.hudBest.textContent = String(best);
+/** Sync the HUD score label and active mode best badge. */
+export function syncModeUi(dom: GameDom, mode: GameMode, activeBest: number) {
+  dom.hudScoreLabel.textContent = mode === "bossRush" ? "Bosses" : "Score";
+  dom.hudBest.textContent = String(activeBest);
+}
+
+/** Update visible best-score badges on the Title screen. */
+export function syncBestScore(
+  dom: GameDom,
+  best: number,
+  bossRushBest?: number,
+) {
   dom.titleBest.hidden = best <= 0;
   dom.titleBest.textContent = `Best: ${best}`;
+  if (bossRushBest !== undefined) {
+    dom.titleBossBest.hidden = bossRushBest <= 0;
+    dom.titleBossBest.textContent = `Boss Rush Best: ${bossRushBest}`;
+  }
 }
 
 /** Render the local top-5 score list on the Game Over panel. */
@@ -126,9 +145,15 @@ export function renderRankingList(
   ranking: readonly number[],
   finalScore: number,
   isNewBest: boolean,
+  mode: GameMode = "climb",
 ) {
-  dom.finalScore.textContent = `Score: ${finalScore}`;
+  const label = mode === "bossRush" ? "Bosses" : "Score";
+  dom.finalScore.textContent = `${label}: ${finalScore}`;
   dom.newBestBadge.hidden = !isNewBest;
+  dom.rankingList.setAttribute(
+    "aria-label",
+    mode === "bossRush" ? "Top Boss Rush scores" : "Top scores",
+  );
   dom.rankingList.replaceChildren();
   for (const value of ranking) {
     const item = document.createElement("li");

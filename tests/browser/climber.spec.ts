@@ -51,3 +51,55 @@ test("normal play climbs, pauses on blur without auto-resume, toggles P/Esc, and
 
   expect(errors).toEqual([]);
 });
+
+test("Boss Rush mode shows Bosses HUD, keeps mode on restart, and resets to Climb from Title", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await page.goto("./");
+  await expect(page.locator("#screen-title")).toBeVisible();
+
+  await page.getByRole("button", { name: "Boss Rush" }).click();
+  await expect(page.locator("#screen-playing")).toBeVisible();
+  await expect(page.locator("#hud-score-label")).toHaveText("Bosses");
+  await expect(page.locator("#hud-score")).toHaveText("0");
+
+  // Jumping in Boss Rush never awards block score.
+  await page.keyboard.down("KeyW");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let frames = 0;
+        const step = () => {
+          if (++frames >= 12) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  await page.keyboard.up("KeyW");
+  await expect(page.locator("#hud-score")).toHaveText("0");
+
+  // Pause -> Restart stays in Boss Rush.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#screen-paused")).toBeVisible();
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.locator("#screen-playing")).toBeVisible();
+  await expect(page.locator("#hud-score-label")).toHaveText("Bosses");
+
+  // Returning to Title and starting Play restores Climb mode.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Title" }).click();
+  await expect(page.locator("#screen-title")).toBeVisible();
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.locator("#screen-playing")).toBeVisible();
+  await expect(page.locator("#hud-score-label")).toHaveText("Score");
+  await expect(page.locator("#hud-score")).toHaveText("0");
+
+  expect(errors).toEqual([]);
+});

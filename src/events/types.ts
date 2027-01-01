@@ -5,6 +5,8 @@ export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
 export type EnemyKind = "patrol" | "bossBig" | "bossMid";
 
+export type GameMode = "climb" | "bossRush";
+
 export type FixtureMode =
   "bouncy" | "dangerous" | "stomp" | "extraLife" | "boss";
 
@@ -55,6 +57,7 @@ export type Events = {
     type: "restart";
     seed: number;
     fixture?: FixtureMode;
+    mode?: GameMode;
   };
   advance: { type: "advance" };
   input: { type: "input" };
@@ -106,6 +109,19 @@ export type Events = {
     type: "bossDefeated";
     tierIndex: number;
     y: number;
+  };
+  bossRushArenaUnlocked: {
+    type: "bossRushArenaUnlocked";
+    arenaY: number;
+  };
+  bossRushArenaEntered: {
+    type: "bossRushArenaEntered";
+    arenaY: number;
+  };
+  bossActivated: {
+    type: "bossActivated";
+    enemyId: number;
+    vx: number;
   };
   platformsDropped: {
     type: "platformsDropped";

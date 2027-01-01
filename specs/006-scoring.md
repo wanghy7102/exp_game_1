@@ -11,11 +11,12 @@ Status: **Approved** (block height unit and top-5 ranking persistence labeled **
   - `score = Math.max(0, peakBlock)`
 - Score is **monotonically non-decreasing** within a run: descending onto lower platforms never reduces score, and climbing back over previously reached blocks awards `0` until reaching a strictly higher block.
 - **Block height unit:** `blockHeightPx = 64` (**Proposed default**, matching `10` blocks per `640 px` viewport height in [Visual design](002-visual-design.md)).
-- Stomping patrol enemies bounces the player upward without adding separate bonus points (only vertical block progress counts toward score).
+- Stomping patrol enemies bounces the player upward without adding separate bonus points (only vertical block progress counts toward score in Climb mode).
+- **Boss Rush mode:** Jumping height never awards score. Instead, each cleared 3-stage boss wave (`bossDefeated`) awards **`+1` score** (`Bosses: N`).
 
 ## Persistence, ranking, and validation
 
-- **Proposed default persistence:** Local top-5 ranking via existing `localRanking(5)` and `StorageAdapter` in [src/storage/StorageAdapter.ts](../src/storage/StorageAdapter.ts) under versioned key `exp-game-1:scores:v1`. The highest entry serves as the displayed best score.
+- **Proposed default persistence:** Local top-5 ranking via `localRanking(5)` and `StorageAdapter` in [src/storage/StorageAdapter.ts](../src/storage/StorageAdapter.ts) under versioned keys `exp-game-1:scores:v1` (Climb) and `exp-game-1:boss-rush-scores:v1` (Boss Rush). Rankings are strictly isolated between modes; the highest entry for the active mode serves as its displayed best score.
 - **Validation:** Only non-negative safe integers (`Number.isSafeInteger(n) && n >= 0`) are accepted; invalid submissions throw `RangeError`, and invalid stored JSON falls back safely.
 - **Ties:** Equal scores occupy separate slots in `localRanking` sorted descending (e.g., `[12, 12, 8]`).
 - **Storage failure:** When `localStorage` throws or is blocked, `StorageAdapter` keeps updates in memory (`pending`) for the current session and returns `false` from `write()` without crashing gameplay.

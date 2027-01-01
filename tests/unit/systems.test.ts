@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  bossBigConfig,
   bossBounceConfig,
   enemyBounds,
+  extraLifeBounds,
   platformDefaults,
   playerBounds,
   startBaselineY,
@@ -20,6 +22,10 @@ import type {
   Platform,
 } from "../../src/events/types";
 import { pickBossBounceVelocity } from "../../src/game/BossBounce";
+import {
+  bossRushArenaStepBlocks,
+  bossRushLadderBlocks,
+} from "../../src/game/BossRushArena";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { findRescuePosition } from "../../src/game/RescuePosition";
@@ -342,8 +348,20 @@ describe("M2 systems", () => {
     loop.emit({
       type: "pickupsReset",
       pickups: [
-        { id: 1, x: 100, y: 500, width: 22, height: 22 },
-        { id: 2, x: 100, y: -400, width: 22, height: 22 },
+        {
+          id: 1,
+          x: 100,
+          y: 500,
+          width: extraLifeBounds.width,
+          height: extraLifeBounds.height,
+        },
+        {
+          id: 2,
+          x: 100,
+          y: -400,
+          width: extraLifeBounds.width,
+          height: extraLifeBounds.height,
+        },
       ],
     });
     loop.emit({
@@ -386,8 +404,8 @@ describe("M2 systems", () => {
       id: 7,
       x: 110,
       y: 280,
-      width: 22,
-      height: 22,
+      width: extraLifeBounds.width,
+      height: extraLifeBounds.height,
     };
 
     // Same-tick pickup + spike collects first, then rescues with 0 remaining.
@@ -612,7 +630,52 @@ describe("M2 systems", () => {
     expect(lives).toBe(0);
   });
 
-  it("handles bossBig (10/5 combo) -> 3 bossMid (3/1 combo) -> 9 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+  it("handles bossBig (9/5 combo) -> 3 bossMid (3/1 combo) -> 6 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+    const sampleBossDefeat = (stomps: readonly boolean[]) => {
+      const testLoop = new EventLoop<Events>();
+      new EnemyManager().connect(testLoop);
+      let snap: readonly Enemy[] = [];
+      testLoop.on("enemiesSnapshot", ({ enemies }) => {
+        snap = enemies;
+      });
+      testLoop.emit({
+        type: "enemiesReset",
+        enemies: [
+          {
+            id: 50,
+            x: 206,
+            y: 444,
+            width: 68,
+            height: 56,
+            vx: 62,
+            minX: 6,
+            maxX: 474,
+            kind: "bossBig",
+            hp: 9,
+            maxHp: 9,
+            bossTier: 100,
+          },
+        ],
+      });
+      for (const fastFalling of stomps) {
+        testLoop.emit({
+          type: "enemyStomped",
+          enemyId: 50,
+          enemyTop: 444,
+          fastFalling,
+        });
+      }
+      testLoop.emit({ type: "spawn" });
+      return snap;
+    };
+
+    // 8 normal stomps leave 1 HP; 9th splits.
+    expect(sampleBossDefeat(Array(8).fill(false))[0]?.hp).toBe(1);
+    expect(sampleBossDefeat(Array(9).fill(false))).toHaveLength(3);
+    // 4 fast-fall stomps leave 1 HP; 5th splits.
+    expect(sampleBossDefeat(Array(4).fill(true))[0]?.hp).toBe(1);
+    expect(sampleBossDefeat(Array(5).fill(true))).toHaveLength(3);
+
     const loop = new EventLoop<Events>();
     new EnemyManager().connect(loop);
     let snapshot: readonly Enemy[] = [];
@@ -634,14 +697,14 @@ describe("M2 systems", () => {
           minX: 6,
           maxX: 474,
           kind: "bossBig",
-          hp: 10,
-          maxHp: 10,
+          hp: 9,
+          maxHp: 9,
           bossTier: 100,
         },
       ],
     });
 
-    // 2 fast-fall stomps (4 dmg) + 5 normal stomps (5 dmg) = 9 dmg -> 1 HP left.
+    // 2 fast-fall stomps (4 dmg) + 4 normal stomps (4 dmg) = 8 dmg -> 1 HP left.
     for (let i = 0; i < 2; i++) {
       loop.emit({
         type: "enemyStomped",
@@ -650,7 +713,7 @@ describe("M2 systems", () => {
         fastFalling: true,
       });
     }
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       loop.emit({
         type: "enemyStomped",
         enemyId: 50,
@@ -706,11 +769,11 @@ describe("M2 systems", () => {
       fastFalling: true,
     });
     loop.emit({ type: "spawn" });
-    expect(snapshot).toHaveLength(9);
+    expect(snapshot).toHaveLength(6);
     expect(snapshot.every((e) => e.kind === "patrol")).toBe(true);
     expect(defeated).toHaveLength(0);
 
-    // Defeat first 8 patrol enemies -> no bossDefeated yet; 9th emits bossDefeated.
+    // Defeat first 5 patrol enemies -> no bossDefeated yet; 6th emits bossDefeated.
     const regulars = [...snapshot];
     for (let i = 0; i < regulars.length; i++) {
       const target = regulars[i];
@@ -820,10 +883,10 @@ describe("M2 systems", () => {
       ...baseEnemy,
       id: 42,
       kind: "bossBig",
-      width: 68,
-      height: 56,
-      hp: 10,
-      maxHp: 10,
+      width: bossBigConfig.width,
+      height: bossBigConfig.height,
+      hp: bossBigConfig.hp,
+      maxHp: bossBigConfig.hp,
       bossTier: 100,
     };
     const midBoss: Enemy = {
@@ -1018,7 +1081,7 @@ describe("M2 systems", () => {
     }
     expect(bouncedBack).toBe(true);
 
-    // 3. Wall-adjacent bossBig split into 3 bossMid -> 9 patrol stays separated for 300 ticks.
+    // 3. Wall-adjacent bossBig split into 3 bossMid -> 6 patrol stays separated for 300 ticks.
     const boss = runManager([
       {
         id: 50,
@@ -1031,8 +1094,8 @@ describe("M2 systems", () => {
         maxX: 474,
         kind: "bossBig",
         hp: 1,
-        maxHp: 10,
-        bossTier: 5,
+        maxHp: 9,
+        bossTier: 100,
       },
     ]);
     boss.loop.emit({ type: "enemyStomped", enemyId: 50, enemyTop: 444 });
@@ -1048,7 +1111,7 @@ describe("M2 systems", () => {
       });
     }
     const minions = boss.snap();
-    expect(minions).toHaveLength(9);
+    expect(minions).toHaveLength(6);
     assertNonOverlapping(minions);
     for (let i = 0; i < 300; i++) {
       boss.step();
@@ -1077,7 +1140,7 @@ describe("M2 systems", () => {
     expect(Object.is(stillSnap[0]?.vx, 0)).toBe(true);
     expect(stillSnap[1]?.vx).toBe(80);
 
-    // 6. Right-wall bossBig split into 3 bossMid -> 9 patrol stays separated and preserves input order.
+    // 6. Right-wall bossBig split into 3 bossMid -> 6 patrol stays separated and preserves input order.
     const rightBoss = runManager([
       {
         id: 60,
@@ -1090,8 +1153,8 @@ describe("M2 systems", () => {
         maxX: 474,
         kind: "bossBig",
         hp: 1,
-        maxHp: 10,
-        bossTier: 5,
+        maxHp: 9,
+        bossTier: 100,
       },
     ]);
     rightBoss.loop.emit({ type: "enemyStomped", enemyId: 60, enemyTop: 444 });
@@ -1107,7 +1170,7 @@ describe("M2 systems", () => {
       });
     }
     const rightMinions = rightBoss.snap();
-    expect(rightMinions).toHaveLength(9);
+    expect(rightMinions).toHaveLength(6);
     assertNonOverlapping(rightMinions);
     for (let i = 0; i < 120; i++) {
       rightBoss.step();
@@ -1119,5 +1182,211 @@ describe("M2 systems", () => {
     ]);
     orderCheck.step();
     expect(orderCheck.snap().map((e) => e.id)).toEqual([9, 2]);
+  });
+
+  it("runs Boss Rush ladder loop: no stars, 4-block ladder to waiting boss arenas, smooth camera pan, and mode switching", () => {
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let platforms: readonly Platform[] = [];
+    let enemies: readonly Enemy[] = [];
+    let pickups: readonly ExtraLifePickup[] = [];
+    let droppedIds: readonly number[] = [];
+    let cameraTop = -1;
+    let score = -1;
+    let player: Events["renderPlayer"] | undefined;
+    loop.on("platformsSnapshot", (e) => {
+      platforms = e.platforms;
+    });
+    loop.on("enemiesSnapshot", (e) => {
+      enemies = e.enemies;
+    });
+    loop.on("pickupsSnapshot", (e) => {
+      pickups = e.pickups;
+    });
+    loop.on("platformsDropped", (e) => {
+      droppedIds = e.platformIds;
+    });
+    loop.on("renderCamera", (e) => {
+      cameraTop = e.top;
+    });
+    loop.on("renderScore", (e) => {
+      score = e.score;
+    });
+    loop.on("renderPlayer", (e) => {
+      player = e;
+    });
+
+    let input: Events["inputState"] = {
+      type: "inputState",
+      left: false,
+      right: false,
+      jumpHeld: false,
+      jumpPressed: false,
+      fastFall: false,
+    };
+    loop.on("input", () => loop.emit(input));
+
+    loop.emit({ type: "restart", seed: 7, mode: "bossRush" });
+    loop.emit({ type: "advance" });
+    loop.emitPhases({ type: "render" });
+
+    // Single full-width floor, locked camera, Wave 1 bossBig spawned on right, zero pickups.
+    expect(platforms).toHaveLength(1);
+    expect(platforms[0]?.y).toBe(startBaselineY);
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.kind).toBe("bossBig");
+    expect(enemies[0]?.hp).toBe(bossBigConfig.hp);
+    expect(enemies[0]?.bossTier).toBe(1);
+    expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
+    expect(enemies[0]?.vx).toBeLessThan(0);
+    expect(pickups).toHaveLength(0);
+    expect(cameraTop).toBe(0);
+    expect(score).toBe(0);
+
+    // Jumping upward never awards score or moves the camera in Boss Rush.
+    input = { ...input, jumpHeld: true, jumpPressed: true };
+    loop.emit({ type: "advance" });
+    input = { ...input, jumpPressed: false };
+    for (let i = 0; i < 20; i++) loop.emit({ type: "advance" });
+    loop.emitPhases({ type: "render" });
+    expect(player?.y).toBeLessThan(startBaselineY - blockHeightPx);
+    expect(cameraTop).toBe(0);
+    expect(score).toBe(0);
+
+    const clearCurrentWave = () => {
+      const boss = enemies[0];
+      if (!boss) throw new Error("Expected wave bossBig");
+      for (let i = 0; i < 5; i++) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: boss.id,
+          enemyTop: boss.y,
+          fastFalling: true,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      for (const mid of [...enemies]) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: mid.id,
+          enemyTop: mid.y,
+          fastFalling: true,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      for (const minion of [...enemies]) {
+        loop.emit({
+          type: "enemyStomped",
+          enemyId: minion.id,
+          enemyTop: minion.y,
+        });
+      }
+      loop.emit({ type: "spawn" });
+      loop.emitPhases({ type: "render" });
+    };
+
+    // Clearing Wave 1 scores +1, spawns NO stars, drops 4 centered ladder blocks + Arena 2 + waiting Boss 2.
+    clearCurrentWave();
+    expect(score).toBe(1);
+    expect(pickups).toHaveLength(0);
+    const arena2Y = startBaselineY - bossRushArenaStepBlocks * blockHeightPx;
+    expect(platforms).toHaveLength(1 + bossRushLadderBlocks + 1);
+    expect(droppedIds).toHaveLength(bossRushLadderBlocks + 1);
+    const ladder2 = platforms.slice(1, 1 + bossRushLadderBlocks);
+    expect(ladder2.map((p) => p.y)).toEqual([
+      startBaselineY - blockHeightPx,
+      startBaselineY - blockHeightPx * 2,
+      startBaselineY - blockHeightPx * 3,
+      startBaselineY - blockHeightPx * 4,
+    ]);
+    expect(
+      ladder2.every(
+        (p) =>
+          p.width === platformDefaults.normalWidth &&
+          p.x === Math.round((viewport.width - p.width) / 2),
+      ),
+    ).toBe(true);
+    const arena2 = platforms[platforms.length - 1];
+    expect(arena2?.y).toBe(arena2Y);
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.bossTier).toBe(2);
+    expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
+    expect(enemies[0]?.vx).toBe(0);
+
+    // Camera unlocks peak-follow while climbing the upper ladder before landing on Arena 2.
+    loop.emit({
+      type: "playerMoved",
+      x: 226,
+      y: arena2Y - playerBounds.height,
+      prevY: arena2Y,
+      vx: 0,
+      vy: -200,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
+    });
+    loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBeLessThan(0);
+    expect(cameraTop).toBeGreaterThan(arena2Y - startBaselineY);
+
+    // Landing on Arena 2 wakes Boss 2 and smoothly glides cameraTop up to -320.
+    if (!arena2) throw new Error("Expected Arena 2 platform");
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena2.id,
+      platformTop: arena2.y,
+      impactVy: 200,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies[0]?.vx).toBeLessThan(0);
+    for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBe(arena2Y - startBaselineY);
+
+    // Clearing Wave 2 spawns another 4-block ladder + Arena 3 (-80) + waiting Boss 3.
+    clearCurrentWave();
+    expect(score).toBe(2);
+    expect(pickups).toHaveLength(0);
+    const arena3Y = arena2Y - bossRushArenaStepBlocks * blockHeightPx;
+    const arena3 = platforms[platforms.length - 1];
+    expect(arena3?.y).toBe(arena3Y);
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.bossTier).toBe(3);
+    expect(enemies[0]?.vx).toBe(0);
+
+    if (!arena3) throw new Error("Expected Arena 3 platform");
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena3.id,
+      platformTop: arena3.y,
+      impactVy: 200,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies[0]?.vx).toBeLessThan(0);
+    for (let i = 0; i < 60; i++) loop.emit({ type: "camera" });
+    loop.emitPhases({ type: "render" });
+    expect(cameraTop).toBe(arena3Y - startBaselineY);
+
+    // Switching back to Climb restores multi-tier generation.
+    loop.emit({ type: "restart", seed: 7, mode: "climb" });
+    loop.emit({ type: "advance" });
+    loop.emitPhases({ type: "render" });
+    expect(platforms.length).toBeGreaterThan(1);
+    expect(enemies.every((e) => e.kind === "patrol")).toBe(true);
+    expect(score).toBe(0);
+
+    // Death halts further Boss Rush arena unlocking.
+    loop.emit({ type: "restart", seed: 9, mode: "bossRush" });
+    loop.emit({ type: "spawn" });
+    loop.emit({ type: "playerDied", reason: "enemy" });
+    loop.emit({ type: "bossDefeated", tierIndex: 1, y: startBaselineY });
+    loop.emit({ type: "spawn" });
+    expect(platforms).toHaveLength(1);
+    expect(enemies).toHaveLength(1);
   });
 });

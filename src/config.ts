@@ -11,10 +11,10 @@ export const blockHeightPx = 64;
 /** Vertical interval in blocks between full-width Boss Arena / Extra-Life Star decks. */
 export const extraLifeIntervalBlocks = 100;
 
-/** Floating Extra-Life Totem pickup dimensions and deck hover clearance in pixels. */
+/** Floating Extra-Life Star pickup dimensions and deck hover clearance in pixels. */
 export const extraLifeBounds = {
-  width: 22,
-  height: 22,
+  width: 28,
+  height: 28,
   hoverOffsetPx: 8,
 } as const;
 
@@ -25,7 +25,7 @@ export const rescueInvulnerabilityTicks = 120;
 export const bossBigConfig = {
   width: 68,
   height: 56,
-  hp: 10,
+  hp: 9,
   normalStompDamage: 1,
   fastFallStompDamage: 2,
   speedPxPerSec: 62,
@@ -42,8 +42,7 @@ export const bossMidConfig = {
   speedPxPerSec: 82,
   midCenterSpeedPxPerSec: 74,
   splitSpreadPx: 52,
-  minionFastSpeedPxPerSec: 80,
-  minionCenterSpeedPxPerSec: 68,
+  minionSpeedPxPerSec: 80,
 } as const;
 
 /**

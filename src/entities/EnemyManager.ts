@@ -71,7 +71,7 @@ function spawnSplitWave(
   }));
 }
 
-/** Build the 3 split children spawned when a bossBig or bossMid is defeated. */
+/** Build the split children spawned when a bossBig (3) or bossMid (2) is defeated. */
 function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
   if (parent.kind === "bossBig") {
     return spawnSplitWave(
@@ -99,11 +99,10 @@ function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
         width: enemyBounds.width,
         height: enemyBounds.height,
         hp: 1,
-        offsets: [-bossMidConfig.splitSpreadPx, 0, bossMidConfig.splitSpreadPx],
+        offsets: [-bossMidConfig.splitSpreadPx, bossMidConfig.splitSpreadPx],
         speeds: [
-          -bossMidConfig.minionFastSpeedPxPerSec,
-          bossMidConfig.minionCenterSpeedPxPerSec,
-          bossMidConfig.minionFastSpeedPxPerSec,
+          -bossMidConfig.minionSpeedPxPerSec,
+          bossMidConfig.minionSpeedPxPerSec,
         ],
       },
       allocId,
@@ -133,6 +132,13 @@ export class EnemyManager {
       }),
       loop.on("enemiesAdded", ({ enemies }) => {
         this.enemies.push(...enemies);
+        loop.emit({ type: "enemiesSnapshot", enemies: [...this.enemies] });
+      }),
+      loop.on("bossActivated", ({ enemyId, vx }) => {
+        this.enemies = this.enemies.map((enemy) =>
+          enemy.id === enemyId && enemy.vx === 0 ? { ...enemy, vx } : enemy,
+        );
+        loop.emit({ type: "enemiesSnapshot", enemies: [...this.enemies] });
       }),
       loop.on("cameraUpdated", ({ bottom }) => {
         this.cameraBottom = bottom;
