@@ -11,6 +11,7 @@ import type {
   Events,
   ExtraLifePickup,
   FixtureMode,
+  GameMode,
   Platform,
 } from "../events/types";
 import {
@@ -23,8 +24,8 @@ import {
   createExtraLifePickup,
   createFullWidthFloor,
   createOptionalEnemy,
-  createOptionalHazard,
   createReachableSafePlatform,
+  createTierHazard,
   emitGeneratedBatch,
 } from "./GeneratorEntities";
 import {
@@ -49,8 +50,6 @@ export {
 // (~208 px running); capping center-to-center delta at 140 px keeps every tier reachable.
 const minHorizontalStepPx = 48;
 export const maxHorizontalDeltaPx = 140;
-const dangerousUnlockTier = 3;
-const dangerousChance = 0.28;
 
 /**
  * Generate seeded climbing tiers ahead of the rising camera with jump-corridor,
@@ -67,6 +66,7 @@ export class PlatformGenerator {
   private prevCenterX = viewport.width / 2;
   private cameraTop = 0;
   private fixtureActive = false;
+  private disabled = false;
   private activeBossTier: number | null = null;
   private prevSafe: Platform = createFullWidthFloor(0, startBaselineY);
   private prevPrevSafe?: Platform;
@@ -77,8 +77,8 @@ export class PlatformGenerator {
   /** Subscribe to restart, camera updates, spawn phases, and boss victory. */
   connect(loop: EventLoop<Events>) {
     return combineUnsubscribes([
-      loop.on("restart", ({ seed, fixture }) =>
-        this.reset(loop, seed, fixture),
+      loop.on("restart", ({ seed, fixture, mode }) =>
+        this.reset(loop, seed, fixture, mode),
       ),
       loop.on("cameraUpdated", ({ top }) => {
         this.cameraTop = top;
@@ -95,7 +95,13 @@ export class PlatformGenerator {
     loop: EventLoop<Events>,
     seed: number,
     fixture: FixtureMode | undefined,
+    mode?: GameMode,
   ) {
+    this.disabled = mode === "bossRush" && fixture === undefined;
+    if (this.disabled) {
+      this.activeBossTier = null;
+      return;
+    }
     this.rng = createRng(seed);
     this.nextPlatformId = 0;
     this.nextEnemyId = 0;
@@ -145,7 +151,7 @@ export class PlatformGenerator {
     tierIndex: number,
     deckY: number,
   ) {
-    if (this.activeBossTier !== tierIndex) return;
+    if (this.disabled || this.activeBossTier !== tierIndex) return;
     this.activeBossTier = null;
     loop.emit({
       type: "pickupsAdded",
@@ -161,7 +167,8 @@ export class PlatformGenerator {
 
   /** Generate and emit any tiers needed above the current camera top. */
   private spawnAhead(loop: EventLoop<Events>) {
-    if (this.fixtureActive || this.activeBossTier !== null) return;
+    if (this.disabled || this.fixtureActive || this.activeBossTier !== null)
+      return;
     emitGeneratedBatch(loop, this.createUpcomingTiers(), false);
   }
 
@@ -181,29 +188,50 @@ export class PlatformGenerator {
       );
       this.activeBossTier = tierIndex;
     } else {
-      const enemy = createOptionalEnemy(
-        this.nextEnemyId,
-        tierIndex,
-        safe,
-        this.lastEnemyTier,
-        this.recentBouncy,
-        this.rng,
-      );
-      if (enemy) {
-        this.nextEnemyId++;
-        enemies.push(enemy);
-        this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
-        this.lastEnemyTier = tierIndex;
-      }
-      const hazard = this.maybeCreateHazard(
-        tierIndex,
-        safe,
-        enemy !== undefined,
-      );
-      if (hazard) platforms.push(hazard);
+      this.populateRegularTier(tierIndex, safe, platforms, enemies);
     }
     this.advanceTierHistory(tierIndex, safe);
     return { platforms, enemies, pickups: [] };
+  }
+
+  /** Optionally add a patrol enemy and clearance-checked hazard to a regular tier. */
+  private populateRegularTier(
+    tierIndex: number,
+    safe: Platform,
+    platforms: Platform[],
+    enemies: Enemy[],
+  ) {
+    const enemy = createOptionalEnemy(
+      this.nextEnemyId,
+      tierIndex,
+      safe,
+      this.lastEnemyTier,
+      this.recentBouncy,
+      this.rng,
+    );
+    if (enemy) {
+      this.nextEnemyId++;
+      enemies.push(enemy);
+      this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
+      this.lastEnemyTier = tierIndex;
+    }
+    const hazard = createTierHazard(
+      this.nextPlatformId,
+      enemy !== undefined,
+      {
+        safe,
+        prevSafe: this.prevSafe,
+        prevPrevSafe: this.prevPrevSafe,
+        pads: this.recentBouncy,
+        enemies: this.recentEnemies,
+        tierIndex,
+      },
+      this.rng,
+    );
+    if (hazard) {
+      this.nextPlatformId++;
+      platforms.push(hazard);
+    }
   }
 
   /** Record safe/bouncy/enemy history and advance vertical tier cursors. */
@@ -266,31 +294,5 @@ export class PlatformGenerator {
     );
     this.prevCenterX = centerX;
     return platform;
-  }
-
-  /** Optionally place a Dangerous spike clear of corridors, ceilings, bouncy pads, and enemies. */
-  private maybeCreateHazard(
-    tierIndex: number,
-    safe: Platform,
-    hasEnemy: boolean,
-  ): Platform | undefined {
-    const skip =
-      hasEnemy ||
-      safe.kind !== "normal" ||
-      tierIndex < dangerousUnlockTier ||
-      this.rng() >= dangerousChance;
-    if (skip) return undefined;
-    return createOptionalHazard(
-      this.nextPlatformId++,
-      {
-        safe,
-        prevSafe: this.prevSafe,
-        prevPrevSafe: this.prevPrevSafe,
-        pads: this.recentBouncy,
-        enemies: this.recentEnemies,
-        tierIndex,
-      },
-      this.rng,
-    );
   }
 }

@@ -4,13 +4,14 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 
 [ClimberWorld](../src/game/ClimberWorld.ts) connects pure systems and isolated entities onto one `EventLoop`:
 
-- [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms.
+- [PlatformGenerator](../src/game/PlatformGenerator.ts) + [Rng](../src/game/Rng.ts) seed deterministic, reachability-guaranteed **Normal**/**Bouncy** tiers, optional **Dangerous** hazards with safe clearance, and patrol enemies on **Normal** platforms (disabled during Boss Rush).
+- [BossRushArena](../src/game/BossRushArena.ts) owns the single full-width floor, opposite-side 3-stage boss wave spawns, Extra-Life Star rewards, and `90`-tick inter-wave breather when `mode === "bossRush"`.
 - [PlatformField](../src/entities/PlatformField.ts) owns active platforms, culls expired entries below the viewport, and emits `platformsSnapshot`.
 - [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol and splitting boss enemies (`bossBig` → 3 `bossMid` → 6 `patrol`), reverses them at host bounds, keeps enemies on shared decks from passing through each other, emits `bossDefeated`, and emits `enemiesSnapshot`.
 - [PickupManager](../src/entities/PickupManager.ts) owns active Extra-Life Totem pickups, removes collected pickups, culls entries below the viewport, and emits `pickupsSnapshot`.
 - [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera (no auto-scroll; rises only as the player climbs above the upper follow threshold).
 - [CollisionResolver](../src/game/CollisionResolver.ts) evaluates pickups, hazards, enemies, landings, rescues (via [RescuePosition](../src/game/RescuePosition.ts)), and fall-off centrally (priority: collect pickups > rescue/death > stomp > bouncy/normal).
-- [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`).
+- [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`) in Climb mode, or `+1` per cleared wave (`bossDefeated`) in Boss Rush.
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
 
 After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderPickups`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) + [DrawPrimitives](../src/rendering/DrawPrimitives.ts) draw the frame. Dispose every subscription on teardown.

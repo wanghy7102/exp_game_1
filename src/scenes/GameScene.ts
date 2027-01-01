@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { SoundEffects } from "../audio/SoundEffects";
 import { createSynthAudioBank } from "../audio/SynthCues";
 import { combineUnsubscribes, EventLoop } from "../events/EventLoop";
-import type { ClimberAction, Events } from "../events/types";
+import type { ClimberAction, Events, GameMode } from "../events/types";
 import { connectClimberWorld } from "../game/ClimberWorld";
 import { GameSession } from "../game/GameSession";
 import { InputManager } from "../input/InputManager";
@@ -10,7 +10,11 @@ import { keyboard } from "../input/KeyboardAdapter";
 import { touch } from "../input/TouchAdapter";
 import { GameRenderer } from "../rendering/GameRenderer";
 import { preferences } from "../storage/Preferences";
-import { readLocalRanking } from "../storage/StorageAdapter";
+import {
+  bossRushRankingKey,
+  climbRankingKey,
+  readLocalRanking,
+} from "../storage/StorageAdapter";
 import {
   wireGamePreferences,
   wireGlobalShortcuts,
@@ -41,8 +45,9 @@ interface SceneUiContext {
   readonly input: InputManager<ClimberAction>;
   readonly dom: GameDom;
   readonly sfx: SoundEffects;
-  readonly getBest: () => number;
-  readonly setBest: (next: number) => void;
+  readonly getClimbBest: () => number;
+  readonly getBossRushBest: () => number;
+  readonly setBest: (mode: GameMode, next: number) => void;
 }
 
 /** Read optional browser-test fixture mode strictly in dev fixture builds. */
@@ -59,6 +64,7 @@ function readActiveFixture() {
 export class GameScene extends Phaser.Scene {
   private session?: GameSession;
   private screen: Screen = "title";
+  private activeMode: GameMode = "climb";
   private runCount = 0;
   private activeSeed = defaultSeed;
   private inFrame = false;
@@ -70,24 +76,31 @@ export class GameScene extends Phaser.Scene {
     const input = new InputManager<ClimberAction>();
     this.session = new GameSession(loop);
     this.screen = "title";
+    this.activeMode = "climb";
     this.runCount = 0;
     this.activeSeed = defaultSeed;
     this.inFrame = false;
 
-    let bestScore = readLocalRanking(rankingLimit)[0] ?? 0;
+    let climbBest =
+      readLocalRanking(rankingLimit, undefined, climbRankingKey)[0] ?? 0;
+    let bossRushBest =
+      readLocalRanking(rankingLimit, undefined, bossRushRankingKey)[0] ?? 0;
     const sfx = new SoundEffects({
       ...createSynthAudioBank(),
       initialMuted: preferences().read().muted,
-      getBestScore: () => bestScore,
+      getBestScore: () =>
+        this.activeMode === "bossRush" ? bossRushBest : climbBest,
     });
     const handlers = this.createUiHandlers({
       loop,
       input,
       dom,
       sfx,
-      getBest: () => bestScore,
-      setBest: (next) => {
-        bestScore = next;
+      getClimbBest: () => climbBest,
+      getBossRushBest: () => bossRushBest,
+      setBest: (mode, next) => {
+        if (mode === "bossRush") bossRushBest = next;
+        else climbBest = next;
       },
     });
     const disconnect = this.connectAll(loop, input, dom, sfx, handlers);
@@ -107,15 +120,20 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Build screen transition, run lifecycle, and best-score accessor closures. */
-  private createUiHandlers(ctx: SceneUiContext): UiHandlers {
+  /** Build a screen-switch callback that updates panels, SFX pause, and render. */
+  private createScreenSetter(ctx: SceneUiContext) {
     const show = screenManager(ctx.dom.panels, () => ctx.input.clear());
-    const setScreen = (next: Screen) => {
+    return (next: Screen) => {
       this.screen = next;
       show(next);
       ctx.sfx.setPaused(next !== "playing");
       if (!this.inFrame) ctx.loop.emitPhases({ type: "render" });
     };
+  }
+
+  /** Build screen transition, run lifecycle, and best-score accessor closures. */
+  private createUiHandlers(ctx: SceneUiContext): UiHandlers {
+    const setScreen = this.createScreenSetter(ctx);
     const goTo = (next: Screen, mode: "keep" | "fresh") => {
       ctx.sfx.playUi();
       if (mode === "fresh") {
@@ -127,29 +145,41 @@ export class GameScene extends Phaser.Scene {
       }
       setScreen(next);
     };
+    const startFresh = (mode: GameMode) => {
+      this.activeMode = mode;
+      goTo("playing", "fresh");
+    };
     return {
       setScreen,
-      startRun: () => goTo("playing", "fresh"),
+      startRun: () => startFresh("climb"),
+      startBossRush: () => startFresh("bossRush"),
+      restartRun: () => goTo("playing", "fresh"),
       resume: () => goTo("playing", "keep"),
-      goTitle: () => goTo("title", "keep"),
+      goTitle: () => {
+        this.activeMode = "climb";
+        goTo("title", "keep");
+      },
       togglePause: () => {
         if (this.screen === "playing" || this.screen === "paused") {
           goTo(this.screen === "playing" ? "paused" : "playing", "keep");
         }
       },
-      getBest: ctx.getBest,
+      getMode: () => this.activeMode,
+      getClimbBest: ctx.getClimbBest,
+      getBossRushBest: ctx.getBossRushBest,
       setBest: ctx.setBest,
     };
   }
 
-  /** Emit a restart event using the active/next seed and optional fixture. */
+  /** Emit a restart event using the active/next seed, mode, and optional fixture. */
   private emitRestart(loop: EventLoop<Events>, advance: boolean) {
     const seed = this.nextSeed(advance);
     this.activeSeed = seed;
     loop.emit({
       type: "restart",
       seed,
-      fixture: readActiveFixture(),
+      mode: this.activeMode,
+      fixture: this.activeMode === "bossRush" ? undefined : readActiveFixture(),
     });
   }
 
@@ -210,7 +240,7 @@ export class GameScene extends Phaser.Scene {
       wireGlobalShortcuts(
         () => this.screen,
         handlers.startRun,
-        handlers.startRun,
+        handlers.restartRun,
         handlers.togglePause,
       ),
       loop.on("input", () =>

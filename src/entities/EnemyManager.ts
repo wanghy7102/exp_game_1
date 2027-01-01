@@ -132,6 +132,7 @@ export class EnemyManager {
       }),
       loop.on("enemiesAdded", ({ enemies }) => {
         this.enemies.push(...enemies);
+        loop.emit({ type: "enemiesSnapshot", enemies: [...this.enemies] });
       }),
       loop.on("cameraUpdated", ({ bottom }) => {
         this.cameraBottom = bottom;

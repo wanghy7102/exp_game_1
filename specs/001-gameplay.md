@@ -46,6 +46,14 @@ All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: p
   - **Boss stomp bounce:** Stomping `bossBig` or `bossMid` launches the player upward in a deterministic seeded random diagonal direction (**Proposed default:** `10°–24°` from vertical, left or right, at `590 px/s`, `7`-tick knockback impulse; clears immediately on wall or floor contact). Regular `patrol` stomps keep the standard vertical bounce.
 - **Extra-Life rescue:** If the player would die (`spike`, `enemy`, or `fall`) while holding `extraLives > 0`, one life is consumed instead of triggering `playerDied`. The player is teleported onto the **nearest safe platform underneath them** inside the visible camera (falling back to the lowest visible safe platform, avoiding any enemy patrolling that ledge), with velocity zeroed, score and upward camera preserved, and **`2.0 s` (`120` ticks)** of post-rescue invulnerability during which spike and non-stomped enemy hurts are ignored while landings, bounces, and valid stomps continue to work.
 
+## Boss Rush mode
+
+An endless single-arena mode selectable from the Title screen (`Boss Rush`):
+
+- **Arena & camera:** Uses one full-width safe **Normal** floor at `startBaselineY` with no upward platform generation and a locked camera (`top = 0, bottom = viewport.height`).
+- **Wave spawning:** Spawns successive waves of the existing 3-stage splitting boss (`bossBig` `9` HP → `3 bossMid` `3` HP → `6 patrol` `1` HP). Wave 1 spawns on the right clear of the centered player; subsequent waves spawn on the side opposite the player (`28 px` wall margin, moving inward) so they never telefrag.
+- **Wave clear & reward:** Clearing all enemies of a wave awards **`+1` score**, spawns a centered golden Extra-Life Star (`28×28 px`), waits **`90` ticks (`1.5 s` at 60 Hz)**, and spawns the next wave. Jumping height never awards score in Boss Rush.
+
 ### Procedural generator reachability invariant
 
 The seeded `PlatformGenerator` must guarantee **zero softlocks** on every generated vertical tier:

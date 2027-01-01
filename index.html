@@ -203,12 +203,18 @@
         <div class="panel">
           <h1>exp-game-1</h1>
           <p id="title-best" class="best-banner" hidden>Best: 0</p>
+          <p id="title-boss-best" class="best-banner" hidden>
+            Boss Rush Best: 0
+          </p>
           <p>
             Move: A/D or Arrows · Jump: W/Up/Space<br />
             Fast-fall: S/Down · Pause: P/Esc
           </p>
           <div class="actions">
             <button id="btn-play" type="button">Play</button>
+            <button id="btn-boss-rush" class="secondary" type="button">
+              Boss Rush
+            </button>
           </div>
           <div class="toggle-row">
             <button
@@ -242,7 +248,10 @@
       <section id="screen-playing" class="hud" aria-label="In-game HUD" hidden>
         <div class="hud-top">
           <div class="score-group">
-            <div class="score-badge">Score: <span id="hud-score">0</span></div>
+            <div class="score-badge">
+              <span id="hud-score-label">Score</span>:
+              <span id="hud-score">0</span>
+            </div>
             <div class="score-badge best">
               Best: <span id="hud-best">0</span>
             </div>

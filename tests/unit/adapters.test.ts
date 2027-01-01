@@ -2,6 +2,8 @@ import { it, expect, vi } from "vitest";
 import { InputManager } from "../../src/input/InputManager";
 import { AudioManager } from "../../src/audio/AudioManager";
 import {
+  bossRushRankingKey,
+  climbRankingKey,
   localRanking,
   readLocalRanking,
   StorageAdapter,
@@ -202,4 +204,25 @@ it("ignores stale NotAllowedError after a newer activate and resets on active re
   expect(cue.play).toHaveBeenCalledTimes(1);
   audio.activate();
   expect(music.play).toHaveBeenCalledTimes(3);
+});
+
+it("keeps Climb and Boss Rush rankings isolated under separate keys", async () => {
+  const backing = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      backing.set(key, value);
+    },
+  };
+  const climb = localRanking(5, store, climbRankingKey);
+  const rush = localRanking(5, store, bossRushRankingKey);
+  await climb.submit(42);
+  await climb.submit(15);
+  await rush.submit(3);
+  await rush.submit(7);
+  expect(climbRankingKey).toBe("exp-game-1:scores:v1");
+  expect(bossRushRankingKey).toBe("exp-game-1:boss-rush-scores:v1");
+  expect(readLocalRanking(5, store, climbRankingKey)).toEqual([42, 15]);
+  expect(readLocalRanking(5, store, bossRushRankingKey)).toEqual([7, 3]);
+  expect(readLocalRanking(5, store)).toEqual([42, 15]);
 });
