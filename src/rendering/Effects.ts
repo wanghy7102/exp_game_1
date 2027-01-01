@@ -17,8 +17,39 @@ const defaultBurstLife = 18;
 const radialBurstLife = 28;
 const radialInnerSpeedRatio = 0.62;
 const radialGravityScale = 0.2;
-const platformDropTicks = 28;
+const platformDropSteps = 4;
+const platformDropStepTicks = 12;
+const platformDropTicks = platformDropSteps * platformDropStepTicks;
 const platformDropDistancePx = 220;
+const platformDropOvershootPx = 3;
+const platformDropChunkShakePx = 2;
+const platformDropChunkShakeFrames = 3;
+
+/**
+ * Compute the vertical Y pixel offset for a robotic 4-step "ka-chunk" platform drop.
+ * Within each 12-tick step, `tickInStep === 0` snaps halfway down, `tickInStep === 1`
+ * slams `+overshoot` past the notch (`+3 px` on the final lock), and ticks `2..11`
+ * hold rigidly frozen until the next mechanical drop.
+ */
+function computeRoboticDropOffset(remaining: number): number {
+  if (remaining <= 0) return 0;
+  const elapsed = platformDropTicks - remaining;
+  if (elapsed === 0) return -platformDropDistancePx;
+  const stepIndex = Math.floor((elapsed - 1) / platformDropStepTicks);
+  const tickInStep = (elapsed - 1) % platformDropStepTicks;
+  const stepSize = platformDropDistancePx / platformDropSteps;
+  const prevNotch = -Math.round((platformDropSteps - stepIndex) * stepSize);
+  const nextNotch = -Math.round((platformDropSteps - stepIndex - 1) * stepSize);
+  if (tickInStep === 0) return Math.round((prevNotch + nextNotch) / 2);
+  if (tickInStep === 1) return nextNotch + platformDropOvershootPx;
+  return nextNotch;
+}
+
+/** Return true when a drop timer sits on a ka-chunk notch-lock impact tick. */
+function isDropChunkImpact(remaining: number): boolean {
+  const elapsed = platformDropTicks - remaining;
+  return elapsed > 0 && (elapsed - 1) % platformDropStepTicks === 1;
+}
 
 /**
  * Own transient dust/spark particles, bounce pad flash timers, and brief
@@ -114,9 +145,12 @@ export class VisualEffects {
   /** Trigger a short screen-shake pulse unless reducedMotion is active. */
   shake(strength = defaultShakeStrengthPx, frames = defaultShakeFrames) {
     if (this.reducedMotion || frames <= 0) return;
+    const wasIdle = this.shakeFrames <= 0;
     this.shakeStrength = Math.max(this.shakeStrength, strength);
     this.shakeFrames = Math.max(this.shakeFrames, frames);
-    this.shakeMaxFrames = Math.max(this.shakeMaxFrames, this.shakeFrames);
+    this.shakeMaxFrames = wasIdle
+      ? frames
+      : Math.max(this.shakeMaxFrames, this.shakeFrames);
   }
 
   /** Record a short visual compression flash on a Bouncy platform. */
@@ -130,7 +164,7 @@ export class VisualEffects {
     return this.bounceTimers.get(platformId) ?? 0;
   }
 
-  /** Start a smooth downward drop-in animation for newly unlocked platforms. */
+  /** Start a robotic stepped "ka-chunk" drop-in animation for newly unlocked platforms. */
   triggerPlatformDrop(platformIds: readonly number[]) {
     if (this.reducedMotion) return;
     for (const id of platformIds) {
@@ -138,13 +172,12 @@ export class VisualEffects {
     }
   }
 
-  /** Return negative Y pixel offset while a platform descends into its resting slot. */
+  /** Return vertical Y pixel offset (negative above, `+3` final overshoot) during drop-in. */
   platformDropOffset(platformId: number): number {
     if (this.reducedMotion) return 0;
-    const remaining = this.platformDropTimers.get(platformId) ?? 0;
-    if (remaining <= 0) return 0;
-    const progress = remaining / platformDropTicks;
-    return -Math.round(platformDropDistancePx * progress * progress);
+    return computeRoboticDropOffset(
+      this.platformDropTimers.get(platformId) ?? 0,
+    );
   }
 
   /** Decrement all active timers in a map, removing expired entries. */
@@ -165,6 +198,14 @@ export class VisualEffects {
     }
     this.tickTimers(this.bounceTimers);
     this.tickTimers(this.platformDropTimers);
+    if (!this.reducedMotion) {
+      for (const remaining of this.platformDropTimers.values()) {
+        if (isDropChunkImpact(remaining)) {
+          this.shake(platformDropChunkShakePx, platformDropChunkShakeFrames);
+          break;
+        }
+      }
+    }
     this.particles = this.particles.filter((p) => {
       p.life--;
       p.vy += particleGravityPxPerSec2 * p.gravityScale * dtSeconds;

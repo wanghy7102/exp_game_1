@@ -14,8 +14,8 @@ import type {
 import { createBigBoss } from "./GeneratorEntities";
 
 const dangerousFixtureOffsetY = 56;
-// Placed at y = 436 (bottom 450) so a jump passes through the pickup (466..488)
-// and hits the spike with feet at 486 (< ledge top 496), rescuing onto the ledge.
+// Placed at y = 436 (bottom 450) so a jump passes through the pickup (460..488)
+// and hits the spike with feet at 480.5 (< ledge top 496), rescuing onto the ledge.
 const extraLifeFixtureSpikeOffsetY = 124;
 const bossFixtureOffsetX = 54;
 const bossFixtureUnlockOffsets = [1, 2] as const;

@@ -71,7 +71,7 @@ function spawnSplitWave(
   }));
 }
 
-/** Build the 3 split children spawned when a bossBig or bossMid is defeated. */
+/** Build the split children spawned when a bossBig (3) or bossMid (2) is defeated. */
 function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
   if (parent.kind === "bossBig") {
     return spawnSplitWave(
@@ -99,11 +99,10 @@ function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
         width: enemyBounds.width,
         height: enemyBounds.height,
         hp: 1,
-        offsets: [-bossMidConfig.splitSpreadPx, 0, bossMidConfig.splitSpreadPx],
+        offsets: [-bossMidConfig.splitSpreadPx, bossMidConfig.splitSpreadPx],
         speeds: [
-          -bossMidConfig.minionFastSpeedPxPerSec,
-          bossMidConfig.minionCenterSpeedPxPerSec,
-          bossMidConfig.minionFastSpeedPxPerSec,
+          -bossMidConfig.minionSpeedPxPerSec,
+          bossMidConfig.minionSpeedPxPerSec,
         ],
       },
       allocId,

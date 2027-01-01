@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
+  bossBigConfig,
   bossBounceConfig,
   enemyBounds,
+  extraLifeBounds,
   platformDefaults,
   playerBounds,
   startBaselineY,
@@ -342,8 +344,20 @@ describe("M2 systems", () => {
     loop.emit({
       type: "pickupsReset",
       pickups: [
-        { id: 1, x: 100, y: 500, width: 22, height: 22 },
-        { id: 2, x: 100, y: -400, width: 22, height: 22 },
+        {
+          id: 1,
+          x: 100,
+          y: 500,
+          width: extraLifeBounds.width,
+          height: extraLifeBounds.height,
+        },
+        {
+          id: 2,
+          x: 100,
+          y: -400,
+          width: extraLifeBounds.width,
+          height: extraLifeBounds.height,
+        },
       ],
     });
     loop.emit({
@@ -386,8 +400,8 @@ describe("M2 systems", () => {
       id: 7,
       x: 110,
       y: 280,
-      width: 22,
-      height: 22,
+      width: extraLifeBounds.width,
+      height: extraLifeBounds.height,
     };
 
     // Same-tick pickup + spike collects first, then rescues with 0 remaining.
@@ -612,7 +626,52 @@ describe("M2 systems", () => {
     expect(lives).toBe(0);
   });
 
-  it("handles bossBig (10/5 combo) -> 3 bossMid (3/1 combo) -> 9 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+  it("handles bossBig (9/5 combo) -> 3 bossMid (3/1 combo) -> 6 patrol -> bossDefeated, plus multi-enemy stomp safety", () => {
+    const sampleBossDefeat = (stomps: readonly boolean[]) => {
+      const testLoop = new EventLoop<Events>();
+      new EnemyManager().connect(testLoop);
+      let snap: readonly Enemy[] = [];
+      testLoop.on("enemiesSnapshot", ({ enemies }) => {
+        snap = enemies;
+      });
+      testLoop.emit({
+        type: "enemiesReset",
+        enemies: [
+          {
+            id: 50,
+            x: 206,
+            y: 444,
+            width: 68,
+            height: 56,
+            vx: 62,
+            minX: 6,
+            maxX: 474,
+            kind: "bossBig",
+            hp: 9,
+            maxHp: 9,
+            bossTier: 100,
+          },
+        ],
+      });
+      for (const fastFalling of stomps) {
+        testLoop.emit({
+          type: "enemyStomped",
+          enemyId: 50,
+          enemyTop: 444,
+          fastFalling,
+        });
+      }
+      testLoop.emit({ type: "spawn" });
+      return snap;
+    };
+
+    // 8 normal stomps leave 1 HP; 9th splits.
+    expect(sampleBossDefeat(Array(8).fill(false))[0]?.hp).toBe(1);
+    expect(sampleBossDefeat(Array(9).fill(false))).toHaveLength(3);
+    // 4 fast-fall stomps leave 1 HP; 5th splits.
+    expect(sampleBossDefeat(Array(4).fill(true))[0]?.hp).toBe(1);
+    expect(sampleBossDefeat(Array(5).fill(true))).toHaveLength(3);
+
     const loop = new EventLoop<Events>();
     new EnemyManager().connect(loop);
     let snapshot: readonly Enemy[] = [];
@@ -634,14 +693,14 @@ describe("M2 systems", () => {
           minX: 6,
           maxX: 474,
           kind: "bossBig",
-          hp: 10,
-          maxHp: 10,
+          hp: 9,
+          maxHp: 9,
           bossTier: 100,
         },
       ],
     });
 
-    // 2 fast-fall stomps (4 dmg) + 5 normal stomps (5 dmg) = 9 dmg -> 1 HP left.
+    // 2 fast-fall stomps (4 dmg) + 4 normal stomps (4 dmg) = 8 dmg -> 1 HP left.
     for (let i = 0; i < 2; i++) {
       loop.emit({
         type: "enemyStomped",
@@ -650,7 +709,7 @@ describe("M2 systems", () => {
         fastFalling: true,
       });
     }
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       loop.emit({
         type: "enemyStomped",
         enemyId: 50,
@@ -706,11 +765,11 @@ describe("M2 systems", () => {
       fastFalling: true,
     });
     loop.emit({ type: "spawn" });
-    expect(snapshot).toHaveLength(9);
+    expect(snapshot).toHaveLength(6);
     expect(snapshot.every((e) => e.kind === "patrol")).toBe(true);
     expect(defeated).toHaveLength(0);
 
-    // Defeat first 8 patrol enemies -> no bossDefeated yet; 9th emits bossDefeated.
+    // Defeat first 5 patrol enemies -> no bossDefeated yet; 6th emits bossDefeated.
     const regulars = [...snapshot];
     for (let i = 0; i < regulars.length; i++) {
       const target = regulars[i];
@@ -820,10 +879,10 @@ describe("M2 systems", () => {
       ...baseEnemy,
       id: 42,
       kind: "bossBig",
-      width: 68,
-      height: 56,
-      hp: 10,
-      maxHp: 10,
+      width: bossBigConfig.width,
+      height: bossBigConfig.height,
+      hp: bossBigConfig.hp,
+      maxHp: bossBigConfig.hp,
       bossTier: 100,
     };
     const midBoss: Enemy = {
@@ -1018,7 +1077,7 @@ describe("M2 systems", () => {
     }
     expect(bouncedBack).toBe(true);
 
-    // 3. Wall-adjacent bossBig split into 3 bossMid -> 9 patrol stays separated for 300 ticks.
+    // 3. Wall-adjacent bossBig split into 3 bossMid -> 6 patrol stays separated for 300 ticks.
     const boss = runManager([
       {
         id: 50,
@@ -1031,8 +1090,8 @@ describe("M2 systems", () => {
         maxX: 474,
         kind: "bossBig",
         hp: 1,
-        maxHp: 10,
-        bossTier: 5,
+        maxHp: 9,
+        bossTier: 100,
       },
     ]);
     boss.loop.emit({ type: "enemyStomped", enemyId: 50, enemyTop: 444 });
@@ -1048,7 +1107,7 @@ describe("M2 systems", () => {
       });
     }
     const minions = boss.snap();
-    expect(minions).toHaveLength(9);
+    expect(minions).toHaveLength(6);
     assertNonOverlapping(minions);
     for (let i = 0; i < 300; i++) {
       boss.step();
@@ -1077,7 +1136,7 @@ describe("M2 systems", () => {
     expect(Object.is(stillSnap[0]?.vx, 0)).toBe(true);
     expect(stillSnap[1]?.vx).toBe(80);
 
-    // 6. Right-wall bossBig split into 3 bossMid -> 9 patrol stays separated and preserves input order.
+    // 6. Right-wall bossBig split into 3 bossMid -> 6 patrol stays separated and preserves input order.
     const rightBoss = runManager([
       {
         id: 60,
@@ -1090,8 +1149,8 @@ describe("M2 systems", () => {
         maxX: 474,
         kind: "bossBig",
         hp: 1,
-        maxHp: 10,
-        bossTier: 5,
+        maxHp: 9,
+        bossTier: 100,
       },
     ]);
     rightBoss.loop.emit({ type: "enemyStomped", enemyId: 60, enemyTop: 444 });
@@ -1107,7 +1166,7 @@ describe("M2 systems", () => {
       });
     }
     const rightMinions = rightBoss.snap();
-    expect(rightMinions).toHaveLength(9);
+    expect(rightMinions).toHaveLength(6);
     assertNonOverlapping(rightMinions);
     for (let i = 0; i < 120; i++) {
       rightBoss.step();
