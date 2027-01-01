@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { leadMelody, totalSteps } from "../../src/audio/SongScore";
 import {
   cueCooldownMs,
   hardLandingVyPxPerSec,
@@ -93,7 +94,7 @@ describe("SynthCues & SoundEffects", () => {
     expect(synthesizeAmbientLoop()).toMatch(/^data:audio\/wav;base64,/);
 
     const song = synthesizeAmbientLoopSamples();
-    expect(song).toHaveLength(282_240);
+    expect(song).toHaveLength(338_688);
     expect(song).toEqual(synthesizeAmbientLoopSamples());
     let peak = 0;
     let allFinite = true;
@@ -108,6 +109,15 @@ describe("SynthCues & SoundEffects", () => {
     expect(peak).toBeLessThanOrEqual(1);
     expect(Math.abs(song[0] ?? 1)).toBe(0);
     expect(Math.abs(song[song.length - 1] ?? 1)).toBe(0);
+
+    // Keep the lead score strictly in the warmer lower register (<= C5 / MIDI 72).
+    const stepSum = leadMelody.reduce((sum, [, steps]) => sum + steps, 0);
+    const maxMidi = leadMelody.reduce(
+      (max, [midi]) => (midi > max ? midi : max),
+      0,
+    );
+    expect(stepSum).toBe(totalSteps);
+    expect(maxMidi).toBeLessThanOrEqual(72);
   });
 
   it("gates playback before gesture, maps all cues, and ignores soft landings", () => {
