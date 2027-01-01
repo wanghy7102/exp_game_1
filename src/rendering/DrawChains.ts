@@ -4,11 +4,11 @@ import type { Platform } from "../events/types";
 import { palette } from "./palette";
 
 /** Horizontal distance from each platform edge to its suspending chain centerline. */
-export const chainInsetPx = 8;
+export const chainInsetPx = 10;
 
-const chainLinkPitchPx = 10;
-const anchorWidthPx = 6;
-const anchorHeightPx = 3;
+const chainLinkPitchPx = 20;
+const anchorWidthPx = 12;
+const anchorHeightPx = 6;
 
 /**
  * Compute chain opacity for a platform's screen-space anchor Y.
@@ -24,17 +24,18 @@ export function computeChainAlpha(screenY: number): number {
   return 1 - (screenY - viewport.height) / cameraConfig.cullBelowPx;
 }
 
-/** Draw one vertical alternating pixel-art chain rising from anchorY to the viewport top. */
+/** Draw one 2× vertical alternating pixel-art chain rising from anchorY to the viewport top. */
 function drawSingleChain(
   g: Phaser.GameObjects.Graphics,
   cx: number,
   anchorY: number,
   alpha: number,
 ) {
-  const startY = Math.round(anchorY) - 2;
+  const centerX = Math.round(cx);
+  const startY = Math.round(anchorY) - 4;
   g.fillStyle(palette.chainDark, alpha);
   g.fillRect(
-    Math.round(cx) - anchorWidthPx / 2,
+    centerX - anchorWidthPx / 2,
     startY,
     anchorWidthPx,
     anchorHeightPx,
@@ -44,11 +45,11 @@ function drawSingleChain(
     linkY > -chainLinkPitchPx;
     linkY -= chainLinkPitchPx
   ) {
-    // Open 4×6 outer ring link
-    g.fillRect(Math.round(cx) - 2, linkY - 5, 1, 4);
-    g.fillRect(Math.round(cx) + 1, linkY - 5, 1, 4);
-    g.fillRect(Math.round(cx) - 1, linkY - 6, 2, 1);
-    g.fillRect(Math.round(cx) - 1, linkY - 1, 2, 1);
+    // Open 8×12 outer ring link
+    g.fillRect(centerX - 4, linkY - 10, 2, 8);
+    g.fillRect(centerX + 2, linkY - 10, 2, 8);
+    g.fillRect(centerX - 2, linkY - 12, 4, 2);
+    g.fillRect(centerX - 2, linkY - 2, 4, 2);
   }
   g.fillStyle(palette.chainLink, alpha);
   for (
@@ -56,12 +57,12 @@ function drawSingleChain(
     linkY > -chainLinkPitchPx;
     linkY -= chainLinkPitchPx
   ) {
-    // Connecting 2×6 sideways link bridging adjacent outer rings
-    g.fillRect(Math.round(cx) - 1, linkY - 11, 2, 6);
+    // Connecting 4×12 sideways link bridging adjacent outer rings
+    g.fillRect(centerX - 2, linkY - 22, 4, 12);
   }
 }
 
-/** Draw subtle darker-background suspension chains on both sides of a platform. */
+/** Draw subtle 2× darker-background suspension chains on both sides of a platform. */
 export function drawPlatformChains(
   g: Phaser.GameObjects.Graphics,
   platform: Platform,

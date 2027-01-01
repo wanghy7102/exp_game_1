@@ -144,14 +144,19 @@ describe("VisualEffects", () => {
       0,
     );
 
-    const calls: { color: number; alpha?: number; x?: number }[] = [];
+    const calls: {
+      color: number;
+      alpha?: number;
+      x?: number;
+      w?: number;
+    }[] = [];
     const mockG = {
       fillStyle(color: number, alpha?: number) {
         calls.push({ color, alpha });
         return mockG;
       },
-      fillRect(x: number) {
-        calls.push({ color: -1, x });
+      fillRect(x: number, _y: number, w: number) {
+        calls.push({ color: -1, x, w });
         return mockG;
       },
     } as unknown as Phaser.GameObjects.Graphics;
@@ -169,7 +174,7 @@ describe("VisualEffects", () => {
     drawPlatformChains(mockG, platform, 100, 0);
     expect(calls).toHaveLength(0);
 
-    // Draws both left (x + 8) and right (x + width - 8) chains using darker background tones.
+    // Draws 2× left (x + 10) and right (x + width - 10) chains using darker background tones.
     drawPlatformChains(mockG, platform, 100, 120);
     const styles = calls.filter((c) => c.color !== -1);
     expect(
@@ -178,8 +183,26 @@ describe("VisualEffects", () => {
     expect(
       styles.some((s) => s.color === palette.chainLink && s.alpha === 1),
     ).toBe(true);
-    const xs = calls.filter((c) => c.x !== undefined).map((c) => c.x);
-    expect(xs).toContain(100 + chainInsetPx - 1);
-    expect(xs).toContain(100 + platform.width - chainInsetPx - 1);
+    const rects = calls.filter((c) => c.x !== undefined);
+    expect(rects.some((r) => r.x === 100 + chainInsetPx - 2 && r.w === 4)).toBe(
+      true,
+    );
+    expect(
+      rects.some(
+        (r) => r.x === 100 + platform.width - chainInsetPx - 2 && r.w === 4,
+      ),
+    ).toBe(true);
+    expect(rects.some((r) => r.w === 12)).toBe(true);
+
+    // Forwards faded alpha below viewport.height.
+    calls.length = 0;
+    drawPlatformChains(
+      mockG,
+      platform,
+      100,
+      viewport.height + cameraConfig.cullBelowPx / 2,
+    );
+    const faded = calls.filter((c) => c.color !== -1);
+    expect(faded.every((s) => s.alpha === 0.5)).toBe(true);
   });
 });
