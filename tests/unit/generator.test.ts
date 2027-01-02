@@ -30,6 +30,7 @@ import {
   maxHorizontalDeltaPx,
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
+import { computeDropLayers } from "../../src/game/GeneratorEntities";
 
 /**
  * Generate platforms, enemies, and pickups for a seed up to the target camera height.
@@ -500,5 +501,15 @@ describe("PlatformGenerator", () => {
     expect(platforms.filter((p) => p.y < secondDeckY).length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("orders drop layers bottom-to-top and groups platforms sharing the same Y", () => {
+    const sample: Platform[] = [
+      { id: 1, x: 100, y: 200, width: 96, height: 14, kind: "normal" },
+      { id: 2, x: 240, y: 328, width: 96, height: 14, kind: "normal" },
+      { id: 3, x: 20, y: 264, width: 96, height: 14, kind: "normal" },
+      { id: 4, x: 300, y: 264, width: 84, height: 14, kind: "dangerous" },
+    ];
+    expect(computeDropLayers(sample)).toEqual([2, 0, 1, 1]);
   });
 });

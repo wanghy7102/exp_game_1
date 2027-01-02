@@ -11,7 +11,11 @@ import {
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Enemy, Events, Platform } from "../events/types";
-import { createBigBoss, createFullWidthFloor } from "./GeneratorEntities";
+import {
+  computeDropLayers,
+  createBigBoss,
+  createFullWidthFloor,
+} from "./GeneratorEntities";
 
 /** Number of centered climbing blocks forming the ladder between Boss Rush arenas. */
 export const bossRushLadderBlocks = 4;
@@ -190,6 +194,7 @@ export class BossRushArena {
     loop.emit({
       type: "platformsDropped",
       platformIds: added.map((platform) => platform.id),
+      platformLayers: computeDropLayers(added),
     });
     loop.emit({ type: "bossRushArenaUnlocked", arenaY: nextArenaY });
     loop.emit({ type: "enemiesAdded", enemies: [nextBoss] });

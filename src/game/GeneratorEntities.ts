@@ -20,6 +20,15 @@ import {
   type TierSpan,
 } from "./GeneratorIntervals";
 
+/** Compute 0-based bottom-to-top layer indices so platforms on the same Y drop together. */
+export function computeDropLayers(platforms: readonly Platform[]): number[] {
+  const uniqueYs = [...new Set(platforms.map((p) => p.y))].sort(
+    (a, b) => b - a,
+  );
+  const layerByY = new Map(uniqueYs.map((y, index) => [y, index]));
+  return platforms.map((p) => layerByY.get(p.y) ?? 0);
+}
+
 /** Emit newly generated platforms/enemies/pickups and optional drop animation. */
 export function emitGeneratedBatch(
   loop: EventLoop<Events>,
@@ -32,6 +41,7 @@ export function emitGeneratedBatch(
       loop.emit({
         type: "platformsDropped",
         platformIds: batch.platforms.map((p) => p.id),
+        platformLayers: computeDropLayers(batch.platforms),
       });
     }
   }

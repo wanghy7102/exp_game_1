@@ -133,8 +133,8 @@ export class GameRenderer {
           true,
         ),
       ),
-      loop.on("platformsDropped", ({ platformIds }) =>
-        fx.triggerPlatformDrop(platformIds),
+      loop.on("platformsDropped", ({ platformIds, platformLayers }) =>
+        fx.triggerPlatformDrop(platformIds, platformLayers),
       ),
       this.subscribeActionEffects(loop),
     ]);
@@ -210,7 +210,7 @@ export class GameRenderer {
       starTicks,
     );
     const synced = syncEnemiesWithDrops(this.enemies, this.platforms, (id) =>
-      this.effects.platformDropOffset(id),
+      Math.round(this.effects.platformDropOffset(id)),
     );
     drawEnemies(graphics, synced, this.cameraTop, shake.x, shake.y);
     drawPlayer(
@@ -233,13 +233,13 @@ export class GameRenderer {
     sy: number,
   ) {
     for (const platform of this.platforms) {
-      const dropY = this.effects.platformDropOffset(platform.id);
+      const dropY = Math.round(this.effects.platformDropOffset(platform.id));
       const press =
         platform.kind === "bouncy" && this.effects.bounceFlash(platform.id) > 0
           ? 3
           : 0;
       const anchorY =
-        Math.round(platform.y - this.cameraTop) + sy + dropY + press;
+        Math.round(platform.y - this.cameraTop) + dropY + sy + press;
       drawPlatformChains(graphics, platform, platform.x + sx, anchorY);
     }
   }
@@ -251,8 +251,8 @@ export class GameRenderer {
     sy: number,
   ) {
     for (const platform of this.platforms) {
-      const dropY = this.effects.platformDropOffset(platform.id);
-      const screenY = Math.round(platform.y - this.cameraTop) + sy + dropY;
+      const dropY = Math.round(this.effects.platformDropOffset(platform.id));
+      const screenY = Math.round(platform.y - this.cameraTop) + dropY + sy;
       if (screenY + platform.height < -12 || screenY - 12 > viewport.height)
         continue;
       const x = platform.x + sx;

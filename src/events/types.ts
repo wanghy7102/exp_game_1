@@ -139,6 +139,8 @@ export type Events = {
   platformsDropped: {
     type: "platformsDropped";
     platformIds: readonly number[];
+    /** Optional 0-based bottom-to-top stagger layer aligned 1:1 with platformIds. */
+    platformLayers?: readonly number[];
   };
   playerSettled: {
     type: "playerSettled";

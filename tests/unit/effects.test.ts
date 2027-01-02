@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import { describe, expect, it } from "vitest";
 import {
+  blockHeightPx,
   bossBigConfig,
   bossMidConfig,
   cameraConfig,
@@ -17,7 +18,14 @@ import {
   computeChainLinkAlpha,
   drawPlatformChains,
 } from "../../src/rendering/DrawChains";
-import { VisualEffects } from "../../src/rendering/Effects";
+import {
+  platformDropDistancePx,
+  platformDropDownTicks,
+  platformDropLayerDelayTicks,
+  platformDropOvershootPx,
+  platformDropReturnTicks,
+  VisualEffects,
+} from "../../src/rendering/Effects";
 import { palette } from "../../src/rendering/palette";
 
 describe("VisualEffects", () => {
@@ -89,43 +97,61 @@ describe("VisualEffects", () => {
     expect(fx.getParticles()).toHaveLength(0);
   });
 
-  it("ratchets platformDropOffset down in 4 smoothed robotic ka-chunk steps with notch-lock shake and respects reducedMotion", () => {
+  it("drops platforms smoothly layer by layer, overshoots 30% of a block downward, returns smoothly to 0, and respects reducedMotion", () => {
     const fx = new VisualEffects();
+    expect(platformDropOvershootPx).toBeCloseTo(blockHeightPx * 0.3, 6);
+
     fx.triggerPlatformDrop([42]);
-    expect(fx.platformDropOffset(42)).toBe(-220);
+    expect(fx.platformDropOffset(42)).toBe(-platformDropDistancePx);
 
-    // Ticks 1–4: quadratic ease-in from -220 toward -165.
-    const easeIn = [-218, -211, -200, -185];
-    for (const expectedOffset of easeIn) {
+    // Descent phase: strictly monotonic downward with zero screen shake to exact +30% block overshoot.
+    let prev = fx.platformDropOffset(42);
+    for (let t = 1; t <= platformDropDownTicks; t++) {
       fx.step();
-      expect(fx.platformDropOffset(42)).toBe(expectedOffset);
+      const curr = fx.platformDropOffset(42);
+      expect(curr).toBeGreaterThan(prev);
+      expect(fx.getShakeOffset()).toEqual({ x: 0, y: 0 });
+      prev = curr;
     }
+    expect(prev).toBeCloseTo(platformDropOvershootPx, 6);
 
-    // Tick 5: ka-chunk impact slams +2 px past -165 (-163) with crisp 2 px micro-shake.
+    // Return phase: strictly monotonic upward back to exact 0 with zero screen shake.
+    for (let t = 1; t <= platformDropReturnTicks; t++) {
+      fx.step();
+      const curr = fx.platformDropOffset(42);
+      expect(curr).toBeLessThan(prev);
+      expect(fx.getShakeOffset()).toEqual({ x: 0, y: 0 });
+      prev = curr;
+    }
+    expect(prev).toBe(0);
     fx.step();
-    expect(fx.platformDropOffset(42)).toBe(-163);
-    expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
-
-    // Ticks 6–11: rigid mechanical pause frozen at -165 before the next notch drop.
-    for (let i = 0; i < 6; i++) {
-      fx.step();
-      expect(fx.platformDropOffset(42)).toBe(-165);
-    }
-    expect(fx.getShakeOffset()).toEqual({ x: 0, y: 0 });
-
-    // Step 2 impact (tick 16): full 2 px shake triggers again from idle.
-    for (let i = 0; i < 5; i++) fx.step();
-    expect(fx.platformDropOffset(42)).toBe(-108);
-    expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
-
-    // Final step impact (tick 38): slams +2 px past resting slot before holding at 0.
-    for (let i = 0; i < 22; i++) fx.step();
-    expect(fx.platformDropOffset(42)).toBe(2);
-    expect(Math.abs(fx.getShakeOffset().x)).toBe(2);
-
-    // Completes remaining hold and returns cleanly to 0 by tick 44.
-    for (let i = 0; i < 6; i++) fx.step();
     expect(fx.platformDropOffset(42)).toBe(0);
+
+    // Multi-layer cascade: same-layer platforms move together; higher layers wait their stagger delay.
+    fx.triggerPlatformDrop([10, 11, 12, 13], [0, 1, 1, 2]);
+    for (let t = 1; t <= platformDropLayerDelayTicks; t++) {
+      fx.step();
+      expect(fx.platformDropOffset(10)).toBeGreaterThan(
+        -platformDropDistancePx,
+      );
+      expect(fx.platformDropOffset(11)).toBe(-platformDropDistancePx);
+      expect(fx.platformDropOffset(12)).toBe(-platformDropDistancePx);
+      expect(fx.platformDropOffset(13)).toBe(-platformDropDistancePx);
+    }
+    fx.step();
+    expect(fx.platformDropOffset(11)).toBeGreaterThan(-platformDropDistancePx);
+    expect(fx.platformDropOffset(11)).toBe(fx.platformDropOffset(12));
+    expect(fx.platformDropOffset(13)).toBe(-platformDropDistancePx);
+
+    // Layer 2 begins moving after 2 * platformDropLayerDelayTicks.
+    for (let t = 1; t <= platformDropLayerDelayTicks; t++) fx.step();
+    expect(fx.platformDropOffset(13)).toBeGreaterThan(-platformDropDistancePx);
+
+    // Non-finite and negative layer values clamp safely to layer 0.
+    fx.triggerPlatformDrop([20, 21], [-3, Number.NaN]);
+    fx.step();
+    expect(fx.platformDropOffset(20)).toBeGreaterThan(-platformDropDistancePx);
+    expect(fx.platformDropOffset(21)).toBe(fx.platformDropOffset(20));
 
     // Mid-drop reducedMotion cancels active drops without resurrecting them.
     fx.triggerPlatformDrop([42]);

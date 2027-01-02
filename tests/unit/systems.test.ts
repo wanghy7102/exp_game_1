@@ -1198,6 +1198,7 @@ describe("M2 systems", () => {
     let enemies: readonly Enemy[] = [];
     let pickups: readonly ExtraLifePickup[] = [];
     let droppedIds: readonly number[] = [];
+    let droppedLayers: readonly number[] | undefined;
     let cameraTop = -1;
     let score = -1;
     let player: Events["renderPlayer"] | undefined;
@@ -1212,6 +1213,7 @@ describe("M2 systems", () => {
     });
     loop.on("platformsDropped", (e) => {
       droppedIds = e.platformIds;
+      droppedLayers = e.platformLayers;
     });
     loop.on("renderCamera", (e) => {
       cameraTop = e.top;
@@ -1307,6 +1309,7 @@ describe("M2 systems", () => {
     const arena2Y = startBaselineY - bossRushArenaStepBlocks * blockHeightPx;
     expect(platforms).toHaveLength(1 + bossRushLadderBlocks + 1);
     expect(droppedIds).toHaveLength(bossRushLadderBlocks + 1);
+    expect(droppedLayers).toEqual([0, 1, 2, 3, 4]);
     const ladder2 = platforms.slice(1, 1 + bossRushLadderBlocks);
     expect(ladder2.map((p) => p.y)).toEqual([
       startBaselineY - blockHeightPx,
