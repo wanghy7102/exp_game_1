@@ -1,6 +1,15 @@
 import type Phaser from "phaser";
 import { describe, expect, it } from "vitest";
-import { cameraConfig, viewport } from "../../src/config";
+import {
+  bossBigConfig,
+  bossMidConfig,
+  cameraConfig,
+  platformDefaults,
+  platformSpikeConfig,
+  viewport,
+} from "../../src/config";
+import { drawBossEnemy } from "../../src/rendering/DrawBoss";
+import { drawNormalPlatform } from "../../src/rendering/DrawPrimitives";
 import {
   chainFadeHeightPx,
   chainInsetPx,
@@ -134,7 +143,28 @@ describe("VisualEffects", () => {
     expect(fx.platformDropOffset(42)).toBe(0);
   });
 
-  it("fades and draws darker-background platform chains symmetrically on both sides", () => {
+  it("fades and draws lighter-than-background platform chains symmetrically on both sides", () => {
+    const luminance = (hex: number) => {
+      const r = (hex >> 16) & 0xff;
+      const g = (hex >> 8) & 0xff;
+      const b = hex & 0xff;
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    expect(luminance(palette.chainDark)).toBeGreaterThan(
+      luminance(palette.background),
+    );
+    expect(luminance(palette.chainDark)).toBeGreaterThan(
+      luminance(palette.masonry),
+    );
+    expect(luminance(palette.chainLink)).toBeGreaterThan(
+      luminance(palette.chainDark),
+    );
+    expect(luminance(palette.chainLink)).toBeLessThan(
+      luminance(palette.platformShadow),
+    );
+    expect(luminance(palette.chainLink)).toBeLessThan(
+      luminance(palette.platformFill),
+    );
     expect(computeChainAlpha(0)).toBe(0);
     expect(computeChainAlpha(-10)).toBe(0);
     expect(computeChainAlpha(300)).toBe(1);
@@ -145,6 +175,7 @@ describe("VisualEffects", () => {
     expect(computeChainAlpha(viewport.height + cameraConfig.cullBelowPx)).toBe(
       0,
     );
+    expect(chainFadeHeightPx).toBe(72);
     expect(computeChainLinkAlpha(1, 0)).toBe(1);
     expect(computeChainLinkAlpha(1, chainFadeHeightPx / 2)).toBeCloseTo(0.5);
     expect(computeChainLinkAlpha(1, chainFadeHeightPx)).toBe(0);
@@ -191,6 +222,8 @@ describe("VisualEffects", () => {
       .slice(0, styles.length / 2)
       .filter((s) => s.color === palette.chainDark)
       .map((s) => s.alpha ?? -1);
+    // Anchor + 4 rings at distAbove = 0, 20, 40, 60 (stops before 72 px fade cutoff).
+    expect(leftRingAlphas).toHaveLength(5);
     expect(leftRingAlphas[0]).toBe(1);
     expect(leftRingAlphas[1]).toBe(1);
     for (let i = 2; i < leftRingAlphas.length; i++) {
@@ -220,5 +253,384 @@ describe("VisualEffects", () => {
     expect(
       faded.every((s) => (s.alpha ?? 1) <= 0.5 && (s.alpha ?? 0) > 0),
     ).toBe(true);
+
+    // Dangerous chain colors are dark red (red dominant, brighter than bg/masonry, dimmer than stripe).
+    const channels = (hex: number) => ({
+      r: (hex >> 16) & 0xff,
+      g: (hex >> 8) & 0xff,
+      b: hex & 0xff,
+    });
+    for (const hex of [palette.dangerChainDark, palette.dangerChainLink]) {
+      const { r, g, b } = channels(hex);
+      expect(r).toBeGreaterThan(g);
+      expect(r).toBeGreaterThan(b);
+      expect(luminance(hex)).toBeGreaterThan(luminance(palette.background));
+      expect(luminance(hex)).toBeGreaterThan(luminance(palette.masonry));
+      expect(luminance(hex)).toBeLessThan(luminance(palette.dangerousStripe));
+    }
+    expect(luminance(palette.dangerChainLink)).toBeGreaterThan(
+      luminance(palette.dangerChainDark),
+    );
+
+    // Dangerous platforms use exclusively dark red chain colors.
+    calls.length = 0;
+    drawPlatformChains(mockG, { ...platform, kind: "dangerous" }, 100, 220);
+    const dangerColors = new Set(
+      calls.filter((c) => c.color !== -1).map((c) => c.color),
+    );
+    expect(dangerColors).toEqual(
+      new Set([palette.dangerChainDark, palette.dangerChainLink]),
+    );
+
+    // Bouncy platforms continue using default slate-blue chain colors.
+    calls.length = 0;
+    drawPlatformChains(mockG, { ...platform, kind: "bouncy" }, 100, 220);
+    const bouncyColors = new Set(
+      calls.filter((c) => c.color !== -1).map((c) => c.color),
+    );
+    expect(bouncyColors).toEqual(
+      new Set([palette.chainDark, palette.chainLink]),
+    );
+  });
+});
+
+describe("drawBossEnemy HP bar", () => {
+  const createMockGraphics = () => {
+    const rects: {
+      color: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }[] = [];
+    let activeColor = -1;
+    const mockG = {
+      fillStyle(color: number) {
+        activeColor = color;
+        return mockG;
+      },
+      fillRect(x: number, y: number, w: number, h: number) {
+        rects.push({ color: activeColor, x, y, w, h });
+        return mockG;
+      },
+    } as unknown as Phaser.GameObjects.Graphics;
+    return { mockG, rects };
+  };
+
+  it("renders segmented HP rects within bar bounds at base HP", () => {
+    const { mockG, rects } = createMockGraphics();
+    const x = 100;
+    const y = 200;
+    drawBossEnemy(
+      mockG,
+      {
+        id: 1,
+        x,
+        y,
+        width: bossBigConfig.width,
+        height: bossBigConfig.height,
+        vx: -62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 9,
+        maxHp: 9,
+      },
+      x,
+      y,
+    );
+    const fillRects = rects.filter((r) => r.color === palette.bossHpFill);
+    expect(fillRects).toHaveLength(9);
+    for (const r of fillRects) {
+      expect(r.x).toBeGreaterThanOrEqual(x);
+      expect(r.x + r.w).toBeLessThanOrEqual(x + bossBigConfig.width);
+      expect(r.w).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("falls back to a bounded continuous proportional fill at very high Boss Rush HP", () => {
+    const big = createMockGraphics();
+    const x = 120;
+    const y = 240;
+    drawBossEnemy(
+      big.mockG,
+      {
+        id: 2,
+        x,
+        y,
+        width: bossBigConfig.width,
+        height: bossBigConfig.height,
+        vx: -62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 50,
+        maxHp: 80,
+      },
+      x,
+      y,
+    );
+    const bigFill = big.rects.filter((r) => r.color === palette.bossHpFill);
+    expect(bigFill).toHaveLength(1);
+    expect(bigFill[0]?.x).toBe(x);
+    expect(bigFill[0]?.w).toBe(Math.round((50 / 80) * bossBigConfig.width));
+    expect((bigFill[0]?.x ?? 0) + (bigFill[0]?.w ?? 0)).toBeLessThanOrEqual(
+      x + bossBigConfig.width,
+    );
+
+    const mid = createMockGraphics();
+    drawBossEnemy(
+      mid.mockG,
+      {
+        id: 3,
+        x,
+        y,
+        width: bossMidConfig.width,
+        height: bossMidConfig.height,
+        vx: 82,
+        minX: 6,
+        maxX: 474,
+        kind: "bossMid",
+        hp: 30,
+        maxHp: 50,
+      },
+      x,
+      y,
+    );
+    const midFill = mid.rects.filter((r) => r.color === palette.bossHpFill);
+    expect(midFill).toHaveLength(1);
+    expect(midFill[0]?.x).toBe(x);
+    expect(midFill[0]?.w).toBe(Math.round((30 / 50) * bossMidConfig.width));
+    expect((midFill[0]?.x ?? 0) + (midFill[0]?.w ?? 0)).toBeLessThanOrEqual(
+      x + bossMidConfig.width,
+    );
+
+    // Zero HP at high maxHp draws no fill rect.
+    const empty = createMockGraphics();
+    drawBossEnemy(
+      empty.mockG,
+      {
+        id: 4,
+        x,
+        y,
+        width: bossBigConfig.width,
+        height: bossBigConfig.height,
+        vx: 62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 0,
+        maxHp: 80,
+      },
+      x,
+      y,
+    );
+    expect(
+      empty.rects.filter((r) => r.color === palette.bossHpFill),
+    ).toHaveLength(0);
+
+    // 1 HP sliver at very high maxHp stays visible (1 px wide) and bounded.
+    const sliver = createMockGraphics();
+    drawBossEnemy(
+      sliver.mockG,
+      {
+        id: 5,
+        x,
+        y,
+        width: bossBigConfig.width,
+        height: bossBigConfig.height,
+        vx: 62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 1,
+        maxHp: 200,
+      },
+      x,
+      y,
+    );
+    const sliverFill = sliver.rects.filter(
+      (r) => r.color === palette.bossHpFill,
+    );
+    expect(sliverFill).toHaveLength(1);
+    expect(sliverFill[0]?.w).toBe(1);
+
+    // hp > maxHp clamps cleanly to barWidth.
+    const over = createMockGraphics();
+    drawBossEnemy(
+      over.mockG,
+      {
+        id: 6,
+        x,
+        y,
+        width: bossBigConfig.width,
+        height: bossBigConfig.height,
+        vx: 62,
+        minX: 6,
+        maxX: 474,
+        kind: "bossBig",
+        hp: 120,
+        maxHp: 80,
+      },
+      x,
+      y,
+    );
+    const overFill = over.rects.filter((r) => r.color === palette.bossHpFill);
+    expect(overFill).toHaveLength(1);
+    expect(overFill[0]?.w).toBe(bossBigConfig.width);
+  });
+
+  it("keeps segmented boss HP bars flush with consistent gaps at half-pixel widths and exact thresholds", () => {
+    const x = 100;
+    const y = 200;
+
+    // bossMid at maxHp 6 (Wave 7-8), 10 (Wave 15-16), 18 (Wave 31-32) yields .5 segWidths.
+    for (const maxHp of [6, 10, 18]) {
+      const { mockG, rects } = createMockGraphics();
+      drawBossEnemy(
+        mockG,
+        {
+          id: maxHp,
+          x,
+          y,
+          width: bossMidConfig.width,
+          height: bossMidConfig.height,
+          vx: 82,
+          minX: 6,
+          maxX: 474,
+          kind: "bossMid",
+          hp: maxHp,
+          maxHp,
+        },
+        x,
+        y,
+      );
+      const fills = rects.filter((r) => r.color === palette.bossHpFill);
+      expect(fills).toHaveLength(maxHp);
+      expect(fills[0]?.x).toBe(x);
+      const last = fills[fills.length - 1];
+      expect((last?.x ?? 0) + (last?.w ?? 0)).toBe(x + bossMidConfig.width);
+      for (let i = 1; i < fills.length; i++) {
+        const prev = fills[i - 1];
+        const curr = fills[i];
+        expect(curr?.x).toBe((prev?.x ?? 0) + (prev?.w ?? 0) + 1);
+      }
+    }
+
+    // Exact segmented -> continuous fallback thresholds: bossBig 34 vs 35, bossMid 22 vs 23.
+    const countFillRects = (
+      kind: "bossBig" | "bossMid",
+      width: number,
+      height: number,
+      maxHp: number,
+    ) => {
+      const { mockG, rects } = createMockGraphics();
+      drawBossEnemy(
+        mockG,
+        {
+          id: maxHp,
+          x,
+          y,
+          width,
+          height,
+          vx: 62,
+          minX: 6,
+          maxX: 474,
+          kind,
+          hp: maxHp,
+          maxHp,
+        },
+        x,
+        y,
+      );
+      return rects.filter((r) => r.color === palette.bossHpFill).length;
+    };
+    expect(
+      countFillRects("bossBig", bossBigConfig.width, bossBigConfig.height, 34),
+    ).toBe(34);
+    expect(
+      countFillRects("bossBig", bossBigConfig.width, bossBigConfig.height, 35),
+    ).toBe(1);
+    expect(
+      countFillRects("bossMid", bossMidConfig.width, bossMidConfig.height, 22),
+    ).toBe(22);
+    expect(
+      countFillRects("bossMid", bossMidConfig.width, bossMidConfig.height, 23),
+    ).toBe(1);
+  });
+});
+
+describe("drawNormalPlatform surface spikes", () => {
+  it("renders crimson trim and exact spike triangles only when spikes are present", () => {
+    const createMockGraphics = () => {
+      const colors: number[] = [];
+      const triangles: { yBase: number; yApex: number }[] = [];
+      let active = -1;
+      const mockG = {
+        fillStyle(color: number) {
+          active = color;
+          return mockG;
+        },
+        lineStyle() {
+          return mockG;
+        },
+        lineBetween() {
+          return mockG;
+        },
+        fillRect() {
+          colors.push(active);
+          return mockG;
+        },
+        fillTriangle(_x1: number, y1: number, _x2: number, y2: number) {
+          colors.push(active);
+          triangles.push({ yBase: y1, yApex: y2 });
+          return mockG;
+        },
+      } as unknown as Phaser.GameObjects.Graphics;
+      return { mockG, colors, triangles };
+    };
+
+    const plain = createMockGraphics();
+    drawNormalPlatform(
+      plain.mockG,
+      {
+        id: 1,
+        x: 100,
+        y: 300,
+        width: platformDefaults.normalWidth,
+        height: platformDefaults.height,
+        kind: "normal",
+      },
+      100,
+      300,
+    );
+    expect(plain.colors).not.toContain(palette.spikeBase);
+    expect(plain.colors).not.toContain(palette.spikeTip);
+    expect(plain.colors).not.toContain(palette.dangerousFill);
+    expect(plain.triangles).toHaveLength(0);
+
+    const spiked = createMockGraphics();
+    drawNormalPlatform(
+      spiked.mockG,
+      {
+        id: 2,
+        x: 100,
+        y: 300,
+        width: platformDefaults.normalWidth,
+        height: platformDefaults.height,
+        kind: "normal",
+        spikes: { offsetX: 0, width: platformSpikeConfig.widthPx },
+      },
+      100,
+      300,
+    );
+    expect(spiked.colors).toContain(palette.dangerousFill);
+    expect(spiked.colors).toContain(palette.dangerousStripe);
+    expect(spiked.colors).toContain(palette.spikeBase);
+    expect(spiked.colors).toContain(palette.spikeTip);
+    expect(spiked.triangles).toHaveLength(2);
+    for (const tri of spiked.triangles) {
+      expect(tri.yBase - tri.yApex).toBe(platformSpikeConfig.heightPx);
+    }
   });
 });

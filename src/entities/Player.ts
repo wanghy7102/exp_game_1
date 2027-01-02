@@ -63,15 +63,16 @@ export class Player {
       loop.on("playerBounced", ({ platformTop }) =>
         this.bounce(loop, platformTop, bouncyVelocityPxPerSec, true),
       ),
-      loop.on("enemyStomped", ({ enemyTop, bounceVx, bounceVy }) =>
+      loop.on("enemyStomped", ({ enemyTop, fromBelow, bounceVx, bounceVy }) => {
+        if (fromBelow) return;
         this.bounce(
           loop,
           enemyTop,
           bounceVy ?? stompBounceVelocityPxPerSec,
           true,
           bounceVx,
-        ),
-      ),
+        );
+      }),
       loop.on("extraLifeCollected", () => this.collectExtraLife(loop)),
       loop.on("playerRescued", ({ x, y }) => this.rescue(loop, x, y)),
       loop.on("playerDied", () => this.die()),

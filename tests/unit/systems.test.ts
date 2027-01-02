@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
   bossBigConfig,
+  bossMidConfig,
   bossBounceConfig,
   enemyBounds,
   extraLifeBounds,
   platformDefaults,
+  platformSpikeConfig,
   playerBounds,
   startBaselineY,
   viewport,
@@ -24,8 +26,11 @@ import type {
 import { pickBossBounceVelocity } from "../../src/game/BossBounce";
 import {
   bossRushArenaStepBlocks,
+  bossRushBigHp,
   bossRushLadderBlocks,
+  bossRushMidHp,
 } from "../../src/game/BossRushArena";
+import { createBigBoss } from "../../src/game/GeneratorEntities";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { findRescuePosition } from "../../src/game/RescuePosition";
@@ -42,7 +47,9 @@ function createCollisionHarness() {
   loop.on("extraLifeCollected", ({ pickupId, lives }) =>
     outcomes.push(`pickup:${pickupId}:${lives}`),
   );
-  loop.on("enemyStomped", ({ enemyId }) => outcomes.push(`stomp:${enemyId}`));
+  loop.on("enemyStomped", ({ enemyId, fromBelow }) =>
+    outcomes.push(fromBelow ? `under:${enemyId}` : `stomp:${enemyId}`),
+  );
   loop.on("playerBounced", ({ platformId }) =>
     outcomes.push(`bounce:${platformId}`),
   );
@@ -1256,7 +1263,10 @@ describe("M2 systems", () => {
     const clearCurrentWave = () => {
       const boss = enemies[0];
       if (!boss) throw new Error("Expected wave bossBig");
-      for (let i = 0; i < 5; i++) {
+      const bigStomps = Math.ceil(
+        (boss.hp ?? bossBigConfig.hp) / bossBigConfig.fastFallStompDamage,
+      );
+      for (let i = 0; i < bigStomps; i++) {
         loop.emit({
           type: "enemyStomped",
           enemyId: boss.id,
@@ -1266,12 +1276,17 @@ describe("M2 systems", () => {
       }
       loop.emit({ type: "spawn" });
       for (const mid of [...enemies]) {
-        loop.emit({
-          type: "enemyStomped",
-          enemyId: mid.id,
-          enemyTop: mid.y,
-          fastFalling: true,
-        });
+        const midStomps = Math.ceil(
+          (mid.hp ?? bossMidConfig.hp) / bossMidConfig.fastFallStompDamage,
+        );
+        for (let i = 0; i < midStomps; i++) {
+          loop.emit({
+            type: "enemyStomped",
+            enemyId: mid.id,
+            enemyTop: mid.y,
+            fastFalling: true,
+          });
+        }
       }
       loop.emit({ type: "spawn" });
       for (const minion of [...enemies]) {
@@ -1310,6 +1325,9 @@ describe("M2 systems", () => {
     expect(arena2?.y).toBe(arena2Y);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]?.bossTier).toBe(2);
+    expect(enemies[0]?.hp).toBe(11);
+    expect(enemies[0]?.maxHp).toBe(11);
+    expect(enemies[0]?.splitHp).toBe(3);
     expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
     expect(enemies[0]?.vx).toBe(0);
 
@@ -1357,6 +1375,9 @@ describe("M2 systems", () => {
     expect(arena3?.y).toBe(arena3Y);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]?.bossTier).toBe(3);
+    expect(enemies[0]?.hp).toBe(13);
+    expect(enemies[0]?.maxHp).toBe(13);
+    expect(enemies[0]?.splitHp).toBe(4);
     expect(enemies[0]?.vx).toBe(0);
 
     if (!arena3) throw new Error("Expected Arena 3 platform");
@@ -1388,5 +1409,696 @@ describe("M2 systems", () => {
     loop.emit({ type: "spawn" });
     expect(platforms).toHaveLength(1);
     expect(enemies).toHaveLength(1);
+  });
+
+  it("scales Boss Rush boss HP each wave while leaving Climb bosses at base HP", () => {
+    expect([-2, 0, 1, 1.9, 2, 3, 4, 5, 6].map(bossRushBigHp)).toEqual([
+      9, 9, 9, 9, 11, 13, 15, 17, 19,
+    ]);
+    expect([-2, 0, 1, 1.9, 2, 3, 4, 5, 6].map(bossRushMidHp)).toEqual([
+      3, 3, 3, 3, 3, 4, 4, 5, 5,
+    ]);
+    expect(bossRushBigHp(Number.NaN)).toBe(9);
+    expect(bossRushMidHp(Number.NaN)).toBe(3);
+    expect(bossRushBigHp(Number.POSITIVE_INFINITY)).toBe(9);
+    expect(bossRushMidHp(Number.POSITIVE_INFINITY)).toBe(3);
+
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let platforms: readonly Platform[] = [];
+    let enemies: readonly Enemy[] = [];
+    loop.on("platformsSnapshot", (e) => {
+      platforms = e.platforms;
+    });
+    loop.on("enemiesSnapshot", (e) => {
+      enemies = e.enemies;
+    });
+
+    loop.emit({ type: "restart", seed: 11, mode: "bossRush" });
+    loop.emit({ type: "spawn" });
+
+    // Wave 1: 9 HP bossBig -> three 3 HP bossMid -> six 1 HP patrol minions.
+    const boss1 = enemies[0];
+    if (!boss1) throw new Error("Expected Wave 1 bossBig");
+    expect(boss1.hp).toBe(9);
+    expect(boss1.maxHp).toBe(9);
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss1.id,
+        enemyTop: boss1.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(enemies.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(true);
+    for (const mid of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(6);
+    expect(enemies.every((e) => e.kind === "patrol" && e.hp === 1)).toBe(true);
+    for (const minion of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: minion.id,
+        enemyTop: minion.y,
+      });
+    }
+    loop.emit({ type: "spawn" });
+
+    // Wave 2: 11 HP bossBig survives 5 fast-falls (1 HP left), splits on 6th into 3 HP bossMid.
+    const boss2 = enemies[0];
+    const arena2 = platforms[platforms.length - 1];
+    if (!boss2 || !arena2) throw new Error("Expected Wave 2 boss and arena");
+    expect(boss2.hp).toBe(11);
+    expect(boss2.maxHp).toBe(11);
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena2.id,
+      platformTop: arena2.y,
+      impactVy: 200,
+    });
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss2.id,
+        enemyTop: boss2.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.kind).toBe("bossBig");
+    expect(enemies[0]?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: boss2.id,
+      enemyTop: boss2.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(enemies.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(true);
+    for (const mid of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    for (const minion of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: minion.id,
+        enemyTop: minion.y,
+      });
+    }
+    loop.emit({ type: "spawn" });
+
+    // Wave 3: 13 HP bossBig survives 6 fast-falls (1 HP left), splits on 7th into 4 HP bossMid.
+    const boss3 = enemies[0];
+    if (!boss3) throw new Error("Expected Wave 3 bossBig");
+    expect(boss3.hp).toBe(13);
+    expect(boss3.maxHp).toBe(13);
+    for (let i = 0; i < 6; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss3.id,
+        enemyTop: boss3.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.kind).toBe("bossBig");
+    expect(enemies[0]?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: boss3.id,
+      enemyTop: boss3.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(
+      enemies.every((e) => e.kind === "bossMid" && e.hp === 4 && e.maxHp === 4),
+    ).toBe(true);
+    const firstMid = enemies[0];
+    if (!firstMid) throw new Error("Expected Wave 3 bossMid");
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: firstMid.id,
+      enemyTop: firstMid.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies.find((e) => e.id === firstMid.id)?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: firstMid.id,
+      enemyTop: firstMid.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    const patrols = enemies.filter((e) => e.kind === "patrol");
+    expect(patrols).toHaveLength(2);
+    expect(patrols.every((e) => e.hp === 1 && e.maxHp === 1)).toBe(true);
+
+    // Climb mode bosses (createBigBoss without splitHp) stay fixed at 9 HP -> 3 HP -> 1 HP.
+    const climbLoop = new EventLoop<Events>();
+    new EnemyManager().connect(climbLoop);
+    let climbEnemies: readonly Enemy[] = [];
+    climbLoop.on("enemiesSnapshot", (e) => {
+      climbEnemies = e.enemies;
+    });
+    const climbBoss = createBigBoss(1, startBaselineY, 100);
+    expect(climbBoss.hp).toBe(bossBigConfig.hp);
+    expect(climbBoss.maxHp).toBe(bossBigConfig.hp);
+    expect(climbBoss.splitHp).toBeUndefined();
+    climbLoop.emit({ type: "enemiesReset", enemies: [climbBoss] });
+    for (let i = 0; i < 5; i++) {
+      climbLoop.emit({
+        type: "enemyStomped",
+        enemyId: climbBoss.id,
+        enemyTop: climbBoss.y,
+        fastFalling: true,
+      });
+    }
+    climbLoop.emit({ type: "spawn" });
+    expect(climbEnemies).toHaveLength(3);
+    expect(
+      climbEnemies.every(
+        (e) =>
+          e.kind === "bossMid" &&
+          e.hp === bossMidConfig.hp &&
+          e.maxHp === bossMidConfig.hp,
+      ),
+    ).toBe(true);
+
+    // Invalid splitHp values (<= 0 or NaN) clamp/fallback safely.
+    climbLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...climbBoss, id: 2, hp: 1, maxHp: 1, splitHp: 0 }],
+    });
+    climbLoop.emit({ type: "enemyStomped", enemyId: 2, enemyTop: climbBoss.y });
+    climbLoop.emit({ type: "spawn" });
+    expect(climbEnemies.every((e) => e.kind === "bossMid" && e.hp === 1)).toBe(
+      true,
+    );
+
+    climbLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...climbBoss, id: 3, hp: 1, maxHp: 1, splitHp: Number.NaN }],
+    });
+    climbLoop.emit({ type: "enemyStomped", enemyId: 3, enemyTop: climbBoss.y });
+    climbLoop.emit({ type: "spawn" });
+    expect(
+      climbEnemies.every(
+        (e) => e.kind === "bossMid" && e.hp === bossMidConfig.hp,
+      ),
+    ).toBe(true);
+  });
+
+  it("lets regular patrol enemies be defeated from underneath without affecting bosses or side hits", () => {
+    const basePlayer: Events["playerMoved"] = {
+      type: "playerMoved",
+      x: 100,
+      y: 300 + enemyBounds.height - 6,
+      prevY: 300 + enemyBounds.height + 4,
+      vx: 0,
+      vy: -320,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
+    };
+
+    // Regular patrol enemy hit from underneath is defeated with fromBelow.
+    const patrolH = createCollisionHarness();
+    patrolH.resolve(basePlayer, [], [baseEnemy]);
+    expect(patrolH.outcomes).toEqual(["under:1"]);
+
+    // Multiple patrol enemies hit from underneath on the same tick are all defeated.
+    const multiH = createCollisionHarness();
+    multiH.resolve(
+      basePlayer,
+      [],
+      [baseEnemy, { ...baseEnemy, id: 2, x: 112 }],
+    );
+    expect(multiH.outcomes).toEqual(["under:1", "under:2"]);
+
+    // Bosses (bossBig and bossMid) are NOT hurtable from underneath.
+    const bigBoss: Enemy = {
+      id: 10,
+      x: 100,
+      y: 268,
+      width: bossBigConfig.width,
+      height: bossBigConfig.height,
+      vx: -bossBigConfig.speedPxPerSec,
+      minX: 6,
+      maxX: 474,
+      kind: "bossBig",
+      hp: bossBigConfig.hp,
+      maxHp: bossBigConfig.hp,
+    };
+    const bigH = createCollisionHarness();
+    bigH.resolve(basePlayer, [], [bigBoss]);
+    expect(bigH.outcomes).toEqual(["died:enemy"]);
+
+    const midBoss: Enemy = {
+      ...bigBoss,
+      id: 11,
+      y: 286,
+      width: bossMidConfig.width,
+      height: bossMidConfig.height,
+      kind: "bossMid",
+      hp: bossMidConfig.hp,
+      maxHp: bossMidConfig.hp,
+    };
+    const midH = createCollisionHarness();
+    midH.resolve(basePlayer, [], [midBoss]);
+    expect(midH.outcomes).toEqual(["died:enemy"]);
+
+    // Ascending side hit from the same platform remains lethal.
+    const sideJumpH = createCollisionHarness();
+    sideJumpH.resolve(
+      {
+        ...basePlayer,
+        x: 100 - playerBounds.width + 6,
+        y: 300,
+        prevY:
+          300 + enemyBounds.height - enemyBounds.underneathHitTolerancePx - 1,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(sideJumpH.outcomes).toEqual(["died:enemy"]);
+
+    // Simultaneous dangerous spike overrides underneath hit.
+    const spikeTieH = createCollisionHarness();
+    spikeTieH.resolve(
+      basePlayer,
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+      ],
+      [baseEnemy],
+    );
+    expect(spikeTieH.outcomes).toEqual(["died:spike"]);
+
+    // Simultaneous lethal boss underside contact overrides patrol underneath hit.
+    const bossTieH = createCollisionHarness();
+    bossTieH.resolve(basePlayer, [], [baseEnemy, bigBoss]);
+    expect(bossTieH.outcomes).toEqual(["died:enemy"]);
+
+    // Stage-3 patrol minion defeated from underneath triggers bossDefeated when last.
+    const minionLoop = new EventLoop<Events>();
+    new EnemyManager().connect(minionLoop);
+    let defeatedTier: number | undefined;
+    minionLoop.on("bossDefeated", ({ tierIndex }) => {
+      defeatedTier = tierIndex;
+    });
+    minionLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...baseEnemy, id: 77, hp: 1, maxHp: 1, bossTier: 100 }],
+    });
+    minionLoop.emit({
+      type: "enemyStomped",
+      enemyId: 77,
+      enemyTop: 300,
+      enemyKind: "patrol",
+      fastFalling: false,
+      fromBelow: true,
+    });
+    expect(defeatedTier).toBe(100);
+
+    // Exact boundary prevY === enemy.bottom - underneathHitTolerancePx counts as underneath.
+    const exactBoundaryH = createCollisionHarness();
+    exactBoundaryH.resolve(
+      {
+        ...basePlayer,
+        y: 300 + enemyBounds.height - 12,
+        prevY: 300 + enemyBounds.height - enemyBounds.underneathHitTolerancePx,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(exactBoundaryH.outcomes).toEqual(["under:1"]);
+
+    // Exact apex vy === 0 overlapping a patrol bottom remains fatal.
+    const apexH = createCollisionHarness();
+    apexH.resolve({ ...basePlayer, vy: 0 }, [], [baseEnemy]);
+    expect(apexH.outcomes).toEqual(["died:enemy"]);
+
+    // Same-tick pickup + underneath + spike resolves rescue first and overrides fromBelow.
+    const rescueTieH = createCollisionHarness();
+    rescueTieH.resolve(
+      basePlayer,
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+        {
+          id: 6,
+          x: 6,
+          y: startBaselineY,
+          width: 468,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+      [baseEnemy],
+      [{ id: 9, x: 100, y: 310, width: 28, height: 28 }],
+    );
+    expect(rescueTieH.outcomes).toEqual(["pickup:9:1", "rescue:spike:0"]);
+
+    // Invulnerable player still defeats overlapping patrol from underneath while ignoring spikes.
+    const invulnH = createCollisionHarness();
+    invulnH.resolve(
+      { ...basePlayer, invulnerable: true },
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+      ],
+      [baseEnemy],
+    );
+    expect(invulnH.outcomes).toEqual(["under:1"]);
+
+    // Two Stage-3 patrol minions hit from underneath on the same tick emit bossDefeated once.
+    const multiMinionLoop = new EventLoop<Events>();
+    new CollisionResolver().connect(multiMinionLoop);
+    new EnemyManager().connect(multiMinionLoop);
+    let multiBossDefeats = 0;
+    multiMinionLoop.on("bossDefeated", ({ tierIndex }) => {
+      expect(tierIndex).toBe(100);
+      multiBossDefeats++;
+    });
+    multiMinionLoop.emit({ type: "restart", seed: 1 });
+    multiMinionLoop.emit({
+      type: "enemiesReset",
+      enemies: [
+        { ...baseEnemy, id: 78, hp: 1, maxHp: 1, bossTier: 100 },
+        { ...baseEnemy, id: 79, x: 112, hp: 1, maxHp: 1, bossTier: 100 },
+      ],
+    });
+    multiMinionLoop.emit({ type: "spawn" });
+    multiMinionLoop.emit(basePlayer);
+    multiMinionLoop.emit({ type: "collide" });
+    multiMinionLoop.emit({ type: "resolve" });
+    expect(multiBossDefeats).toBe(1);
+  });
+
+  it("jumps up through a patrol enemy on an overhead ledge, defeats it cleanly, and lands above", () => {
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let alive = true;
+    let fromBelowHits = 0;
+    let enemies: readonly Enemy[] = [];
+    let playerY = startBaselineY - playerBounds.height;
+    let landedAbove = false;
+    const ledgeY = startBaselineY - blockHeightPx;
+    loop.on("playerDied", () => {
+      alive = false;
+    });
+    loop.on("enemyStomped", ({ fromBelow }) => {
+      if (fromBelow) fromBelowHits++;
+    });
+    loop.on("enemiesSnapshot", (e) => {
+      enemies = e.enemies;
+    });
+    loop.on("playerMoved", (e) => {
+      playerY = e.y;
+    });
+    loop.on("playerLanded", ({ platformId }) => {
+      if (platformId === 99) landedAbove = true;
+    });
+    let input: Events["inputState"] = {
+      type: "inputState",
+      left: false,
+      right: false,
+      jumpHeld: false,
+      jumpPressed: false,
+      fastFall: false,
+    };
+    loop.on("input", () => loop.emit(input));
+
+    loop.emit({ type: "restart", seed: 1, fixture: "stomp" });
+    loop.emit({
+      type: "platformsReset",
+      platforms: [
+        {
+          id: 1,
+          x: 6,
+          y: startBaselineY,
+          width: 468,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+        {
+          id: 99,
+          x: 180,
+          y: ledgeY,
+          width: platformDefaults.normalWidth,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+    });
+    loop.emit({
+      type: "enemiesReset",
+      enemies: [
+        {
+          id: 55,
+          x: 226,
+          y: ledgeY - enemyBounds.height,
+          width: enemyBounds.width,
+          height: enemyBounds.height,
+          vx: 0,
+          minX: 180,
+          maxX: 180 + platformDefaults.normalWidth,
+          kind: "patrol",
+        },
+      ],
+    });
+
+    input = { ...input, jumpHeld: true, jumpPressed: true };
+    loop.emit({ type: "advance" });
+    input = { ...input, jumpPressed: false };
+    let maxRiseAfterHit: number | undefined;
+    for (let i = 0; i < 60; i++) {
+      const prevHits = fromBelowHits;
+      const prevY = playerY;
+      loop.emit({ type: "advance" });
+      if (prevHits === 0 && fromBelowHits === 1) {
+        // Must continue rising naturally without teleporting above enemyTop.
+        expect(playerY).toBeLessThan(prevY);
+        expect(playerY).toBeGreaterThan(
+          ledgeY - enemyBounds.height - playerBounds.height,
+        );
+        maxRiseAfterHit = playerY;
+      } else if (maxRiseAfterHit !== undefined && i < 20) {
+        maxRiseAfterHit = Math.min(maxRiseAfterHit, playerY);
+      }
+    }
+    expect(alive).toBe(true);
+    expect(fromBelowHits).toBe(1);
+    expect(enemies).toHaveLength(0);
+    expect(maxRiseAfterHit).toBeLessThan(ledgeY - playerBounds.height);
+    expect(landedAbove).toBe(true);
+  });
+
+  it("handles localized surface spikes on Normal platforms for landing, lethality, forgiveness, invulnerability, and rescue", () => {
+    const spikedRight: Platform = {
+      id: 40,
+      x: 100,
+      y: 400,
+      width: platformDefaults.normalWidth,
+      height: platformDefaults.height,
+      kind: "normal",
+      spikes: {
+        offsetX: platformDefaults.normalWidth - platformSpikeConfig.widthPx,
+        width: platformSpikeConfig.widthPx,
+      },
+    };
+    const spikeLeft =
+      spikedRight.x +
+      (spikedRight.spikes?.offsetX ?? 0) +
+      platformSpikeConfig.hitboxInsetPx;
+    const basePlayer: Events["playerMoved"] = {
+      type: "playerMoved",
+      x: 108,
+      y: 400 - playerBounds.height + 2,
+      prevY: 400 - playerBounds.height - 6,
+      vx: 0,
+      vy: 200,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
+    };
+
+    // Landing on the safe stone portion succeeds normally.
+    const safeH = createCollisionHarness();
+    safeH.resolve(basePlayer, [spikedRight], []);
+    expect(safeH.outcomes).toEqual(["land:40"]);
+
+    // Grazing within the 2 px horizontal triangle-tip forgiveness stays safe.
+    const grazeH = createCollisionHarness();
+    grazeH.resolve(
+      { ...basePlayer, x: spikeLeft - playerBounds.width },
+      [spikedRight],
+      [],
+    );
+    expect(grazeH.outcomes).toEqual(["land:40"]);
+
+    // Stepping into the active spike patch triggers spike death.
+    const hitH = createCollisionHarness();
+    hitH.resolve(
+      { ...basePlayer, x: spikeLeft - playerBounds.width + 1 },
+      [spikedRight],
+      [],
+    );
+    expect(hitH.outcomes).toEqual(["died:spike"]);
+
+    // Ascending up through a spiked Normal ledge from below does NOT trigger the spikes.
+    const ascendH = createCollisionHarness();
+    ascendH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 6,
+        y: 400 - platformSpikeConfig.heightPx,
+        prevY: 400 + 8,
+        vy: -320,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(ascendH.outcomes).toEqual([]);
+
+    // Grounded walk-in into the active spike patch triggers spike death.
+    const walkH = createCollisionHarness();
+    walkH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 4,
+        y: 400 - playerBounds.height,
+        prevY: 400 - playerBounds.height,
+        vy: 0,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(walkH.outcomes).toEqual(["died:spike"]);
+
+    // Invulnerable player lands cleanly on the spiked portion.
+    const invulnH = createCollisionHarness();
+    invulnH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 6,
+        invulnerable: true,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(invulnH.outcomes).toEqual(["land:40"]);
+
+    // Right-edge graze on a left-offset spike patch stays safe within hitboxInsetPx.
+    const spikedLeft: Platform = {
+      ...spikedRight,
+      id: 41,
+      spikes: { offsetX: 0, width: platformSpikeConfig.widthPx },
+    };
+    const leftSpikeRightEdge =
+      spikedLeft.x +
+      platformSpikeConfig.widthPx -
+      platformSpikeConfig.hitboxInsetPx;
+    const rightGrazeH = createCollisionHarness();
+    rightGrazeH.resolve(
+      { ...basePlayer, x: leftSpikeRightEdge },
+      [spikedLeft],
+      [],
+    );
+    expect(rightGrazeH.outcomes).toEqual(["land:41"]);
+
+    // Rescue placement avoids right-side and left-side surface spikes completely.
+    const rescueRight = findRescuePosition({
+      playerX: spikedRight.x + spikedRight.width - playerBounds.width,
+      playerFeetY: 360,
+      platforms: [spikedRight],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueRight.x + playerBounds.width).toBeLessThanOrEqual(
+      spikedRight.x + (spikedRight.spikes?.offsetX ?? 0),
+    );
+
+    const rescueLeft = findRescuePosition({
+      playerX: spikedLeft.x,
+      playerFeetY: 360,
+      platforms: [spikedLeft],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueLeft.x).toBeGreaterThanOrEqual(
+      spikedLeft.x + (spikedLeft.spikes?.width ?? 0),
+    );
+
+    // Rescue with a single enemy on a spiked ledge uses safeSpan midpoint (picks right side here).
+    const rescueWithEnemy = findRescuePosition({
+      playerX: 124,
+      playerFeetY: 360,
+      platforms: [spikedLeft],
+      enemies: [
+        {
+          id: 99,
+          x: 135,
+          y: 400 - enemyBounds.height,
+          width: enemyBounds.width,
+          height: enemyBounds.height,
+          vx: 0,
+          minX: 100,
+          maxX: 196,
+          kind: "patrol",
+        },
+      ],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueWithEnemy.x).toBe(196 - playerBounds.width);
   });
 });
