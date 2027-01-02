@@ -3,7 +3,7 @@ export type ClimberAction =
 
 export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
-export type EnemyKind = "patrol" | "bossBig" | "bossMid";
+export type EnemyKind = "patrol" | "bossBig" | "bossMid" | "roller";
 
 export type GameMode = "climb" | "bossRush";
 
@@ -18,6 +18,13 @@ export interface ExtraLifePickup {
   readonly height: number;
 }
 
+export interface PlatformSpike {
+  /** Horizontal offset in pixels from the platform's left edge. */
+  readonly offsetX: number;
+  /** Horizontal width of the spike patch in pixels. */
+  readonly width: number;
+}
+
 export interface Platform {
   readonly id: number;
   readonly x: number;
@@ -25,6 +32,8 @@ export interface Platform {
   readonly width: number;
   readonly height: number;
   readonly kind: PlatformKind;
+  /** Optional localized lethal spike patch resting atop a Normal platform. */
+  readonly spikes?: PlatformSpike;
 }
 
 export interface Enemy {
@@ -39,7 +48,13 @@ export interface Enemy {
   readonly kind: EnemyKind;
   readonly hp?: number;
   readonly maxHp?: number;
+  /** Optional Stage-2 `bossMid` HP override used when a `bossBig` splits. */
+  readonly splitHp?: number;
   readonly bossTier?: number;
+  /** Vertical speed (px/s) for falling/rolling enemies. */
+  readonly vy?: number;
+  /** Accumulated wheel rotation angle in radians for rolling enemies. */
+  readonly rollAngle?: number;
 }
 
 export interface InputSnapshot {
@@ -102,6 +117,8 @@ export type Events = {
     enemyTop: number;
     enemyKind?: EnemyKind;
     fastFalling?: boolean;
+    /** True when a regular patrol enemy was hit from underneath while ascending. */
+    fromBelow?: boolean;
     bounceVx?: number;
     bounceVy?: number;
   };
@@ -126,6 +143,8 @@ export type Events = {
   platformsDropped: {
     type: "platformsDropped";
     platformIds: readonly number[];
+    /** Optional 0-based bottom-to-top stagger layer aligned 1:1 with platformIds. */
+    platformLayers?: readonly number[];
   };
   playerSettled: {
     type: "playerSettled";

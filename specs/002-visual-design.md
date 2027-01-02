@@ -10,8 +10,8 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 
 ## Render layer order (back to front)
 
-1. Tower background (parallax masonry) and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
-2. Subtle darker-background suspension chains on both sides of all platforms (solid at each platform, fading smoothly upward into the dark tower shaft, moving with platform drop-in and bouncy compression, and fading below the viewport)
+1. Ascending altitude backdrop (`DrawBackdrop.ts` + `DrawCastle.ts`): original dark tower with world-locked stone masonry (`0..25` blocks) capped by a pixel-art castle roofline built from the same dark tower stone (`#0e192b` / `#132238`) with stepped stone corbels, recessed arrow slits, tapered watchtower quoins, stone-framed embrasure sills, and flanking watchtowers with fluttering pennants connecting seamlessly to the tower shaft below, 3-layer rolling pixel-art hills (`25..31` blocks), medium-deep cerulean/royal sky gradient with drifting parallax clouds (`31..131` blocks), and deep cosmic space with nebula ribbons, twinkling stars, and distant crescent moon/ringed planet landmarks (`131+` blocks); solid left/right tower walls frame all zones for unmistakable clamping boundaries
+2. Subtle suspension chains on both sides of all platforms (lighter-than-background slate chains on Normal/Bouncy ledges, dark red chains on Dangerous spike platforms; solid at each platform, fading smoothly upward over `72 px` into the dark tower shaft, moving with platform drop-in and bouncy compression, and fading below the viewport)
 3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
 4. Floating **Extra-Life Star** pickups
 5. Patrol enemies
@@ -24,12 +24,13 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 
 Every interactive object must be recognizable by **shape/silhouette and iconography**, never by color alone:
 
-- **Normal platform:** Flat solid ledge with subtle cap bevel.
+- **Normal platform:** Flat solid ledge with subtle cap bevel. When carrying a localized surface spike patch (`24×9 px`), renders a crimson striped trim along the spiked segment topped with crisp silver spike triangles while keeping the stone cap on the safe portion.
 - **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
 - **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
+- **Rolling spiked enemy (`roller`):** Circular patrol-style enemy (`28×28 px` body) sharing the exact patrol palette (`#e67e36` body, `#a14d1c` lower curved shadow, vertically centered `#140d09` `4×4` eyes shifting toward the rolling direction) ringed by 8 tiny stubby radial orange spikes (`#e67e36` / `#ffd166` tips, `2 px` overhang) on all sides including the top—clearly signaling a living enemy that cannot be stomped. Spike rotation freezes to a static upright angle under reduced motion.
 - **Extra-Life Star:** Floating golden 5-point star (`28×28 px`) with drop shadow, bright inner highlight, and sparkle accent (gentle vertical bob stopped under reduced motion; triggers a large 360° dual-ring starburst on pickup).
-- **Splitting Bosses (`bossBig` / `bossMid`):** Distinct horned armored Big Boss (`68×56 px`) and spiked Medium Boss (`44×38 px`) with segmented HP bars overhead showing exact remaining hits. Defeating the wave ratchets newly unlocked platforms down in robotic 4-step "ka-chunk" notches with brief notch-lock micro-shake (instant placement under reduced motion).
+- **Splitting Bosses (`bossBig` / `bossMid`):** Distinct horned armored Big Boss (`68×56 px`) and spiked Medium Boss (`44×38 px`) with segmented HP bars overhead showing exact remaining hits (falling back to a bounded continuous proportional fill at very high Boss Rush HP counts so bars never overflow or collapse). Defeating the wave drops newly unlocked platforms smoothly layer by layer (bottom to top), gliding `30%` of a block (`19.2 px`) past rest before smoothly returning upward into place (instant placement under reduced motion).
 - **Post-rescue aura:** Golden rectangular outline around the player (blinking every `4` ticks; steady solid border under reduced motion).
 - **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
 - **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).
