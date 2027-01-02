@@ -11,6 +11,7 @@ import type { EventLoop } from "../events/EventLoop";
 import type { Enemy, Events, ExtraLifePickup, Platform } from "../events/types";
 import type { GeneratedBatch } from "./FixtureLayouts";
 import {
+  createOptionalSurfaceSpikes,
   findHazardSlots,
   minEnemyTierSpacing,
   overlapsRecentBouncy,
@@ -18,6 +19,15 @@ import {
   type Interval,
   type TierSpan,
 } from "./GeneratorIntervals";
+
+/** Compute 0-based bottom-to-top layer indices so platforms on the same Y drop together. */
+export function computeDropLayers(platforms: readonly Platform[]): number[] {
+  const uniqueYs = [...new Set(platforms.map((p) => p.y))].sort(
+    (a, b) => b - a,
+  );
+  const layerByY = new Map(uniqueYs.map((y, index) => [y, index]));
+  return platforms.map((p) => layerByY.get(p.y) ?? 0);
+}
 
 /** Emit newly generated platforms/enemies/pickups and optional drop animation. */
 export function emitGeneratedBatch(
@@ -31,6 +41,7 @@ export function emitGeneratedBatch(
       loop.emit({
         type: "platformsDropped",
         platformIds: batch.platforms.map((p) => p.id),
+        platformLayers: computeDropLayers(batch.platforms),
       });
     }
   }
@@ -60,6 +71,27 @@ const enemyUnlockTier = 5;
 const enemyChance = 0.18;
 const dangerousUnlockTier = 3;
 const dangerousChance = 0.28;
+
+/** Attach either a localized surface spike patch or a standalone hazard to a regular tier. */
+export function attachTierHazard(
+  nextPlatformId: number,
+  hasEnemy: boolean,
+  ctx: HazardPlacementContext,
+  platforms: Platform[],
+  rng: () => number,
+): boolean {
+  const spikes = hasEnemy
+    ? undefined
+    : createOptionalSurfaceSpikes(ctx.tierIndex, ctx, rng);
+  if (spikes) {
+    platforms[0] = { ...ctx.safe, spikes };
+    return false;
+  }
+  const hazard = createTierHazard(nextPlatformId, hasEnemy, ctx, rng);
+  if (!hazard) return false;
+  platforms.push(hazard);
+  return true;
+}
 
 /** Optionally spawn a Dangerous spike platform clear of corridors, ceilings, pads, and enemies. */
 export function createTierHazard(
