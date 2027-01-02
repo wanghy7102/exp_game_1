@@ -1,4 +1,27 @@
+import { enemyBounds } from "../config";
 import type { Enemy } from "../events/types";
+
+export type EnemyContactKind = "stomp" | "underneath" | "hurt";
+
+/** Classify an overlapping player-enemy contact as top stomp, safe underneath hit, or hurt. */
+export function classifyEnemyContact(
+  vy: number,
+  prevY: number,
+  prevBottom: number,
+  enemy: Enemy,
+): EnemyContactKind {
+  // Rolling spiked wheels cannot be stomped or hit from underneath.
+  if (enemy.kind === "roller") return "hurt";
+  if (vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx) {
+    return "stomp";
+  }
+  const underThreshold =
+    enemy.y + enemy.height - enemyBounds.underneathHitTolerancePx;
+  if (enemy.kind === "patrol" && vy < 0 && prevY >= underThreshold) {
+    return "underneath";
+  }
+  return "hurt";
+}
 
 interface MutableEnemy {
   readonly id: number;
@@ -105,7 +128,8 @@ export function resolveEnemyCollisions(enemies: readonly Enemy[]): Enemy[] {
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i];
     const entry = entries[i];
-    if (!enemy || !entry) continue;
+    // Rollers travel independently across decks and pass through patrols.
+    if (!enemy || !entry || enemy.kind === "roller") continue;
     const deckY = enemy.y + enemy.height;
     const group = byDeck.get(deckY);
     if (group) group.push(entry);

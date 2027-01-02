@@ -1,3 +1,5 @@
+import { blockHeightPx } from "../config";
+
 interface Particle {
   x: number;
   y: number;
@@ -17,48 +19,56 @@ const defaultBurstLife = 18;
 const radialBurstLife = 28;
 const radialInnerSpeedRatio = 0.62;
 const radialGravityScale = 0.2;
-const platformDropSteps = 4;
-const platformDropStepTicks = 11;
-const platformDropMoveTicks = 4;
-const platformDropTicks = platformDropSteps * platformDropStepTicks;
-const platformDropDistancePx = 220;
-const platformDropOvershootPx = 2;
-const platformDropChunkShakePx = 2;
-const platformDropChunkShakeFrames = 2;
 
-/**
- * Compute the vertical Y pixel offset for a smoothed robotic 4-step "ka-chunk" drop.
- * Within each 11-tick step, ticks `0..3` ease quadratically into the next notch,
- * tick `4` slams `+2 px` past the lock position with a crisp micro-shake, and
- * ticks `5..10` hold rigidly frozen until the next mechanical drop (`44` ticks total).
- */
-function computeRoboticDropOffset(remaining: number): number {
-  if (remaining <= 0) return 0;
-  const elapsed = platformDropTicks - remaining;
-  if (elapsed === 0) return -platformDropDistancePx;
-  const stepIndex = Math.floor((elapsed - 1) / platformDropStepTicks);
-  const tickInStep = (elapsed - 1) % platformDropStepTicks;
-  const stepSize = platformDropDistancePx / platformDropSteps;
-  const prevNotch = -Math.round((platformDropSteps - stepIndex) * stepSize);
-  const nextNotch = -Math.round((platformDropSteps - stepIndex - 1) * stepSize);
-  if (tickInStep < platformDropMoveTicks) {
-    const progress = (tickInStep + 1) / (platformDropMoveTicks + 1);
-    const eased = progress * progress;
-    return Math.round(prevNotch + (nextNotch - prevNotch) * eased);
-  }
-  if (tickInStep === platformDropMoveTicks) {
-    return nextNotch + platformDropOvershootPx;
-  }
-  return nextNotch;
+/** Initial drop offset above each platform's target Y while waiting its layer turn. */
+export const platformDropDistancePx = 560;
+
+/** Downward overshoot fraction of a vertical block (`0.3 × 64 px = 19.2 px`). */
+export const platformDropOvershootRatio = 0.3;
+
+/** Exact downward overshoot in pixels past the platform's resting Y. */
+export const platformDropOvershootPx =
+  blockHeightPx * platformDropOvershootRatio;
+
+/** Duration of the smooth cubic ease-out descent from above to the overshoot peak. */
+export const platformDropDownTicks = 24;
+
+/** Duration of the smooth cosine return from the overshoot peak up to rest (`0`). */
+export const platformDropReturnTicks = 14;
+
+/** Per-layer stagger delay in 60 Hz ticks so layers cascade bottom to top. */
+export const platformDropLayerDelayTicks = 6;
+
+const platformDropTotalTicks = platformDropDownTicks + platformDropReturnTicks;
+
+interface PlatformDropState {
+  elapsed: number;
+  delay: number;
 }
 
-/** Return true when a drop timer sits on a ka-chunk notch-lock impact tick. */
-function isDropChunkImpact(remaining: number): boolean {
-  const elapsed = platformDropTicks - remaining;
-  return (
-    elapsed > 0 &&
-    (elapsed - 1) % platformDropStepTicks === platformDropMoveTicks
-  );
+/**
+ * Compute a smooth vertical Y offset for a layer-staggered platform drop:
+ * cubic ease-out from `-platformDropDistancePx` to `+platformDropOvershootPx`
+ * (zero velocity at peak), followed by a cosine ease-in-out return to `0` (zero
+ * velocity at rest).
+ */
+export function computeSmoothDropOffset(
+  elapsed: number,
+  delay: number,
+): number {
+  const local = elapsed - delay;
+  if (local <= 0) return -platformDropDistancePx;
+  if (local >= platformDropTotalTicks) return 0;
+  if (local <= platformDropDownTicks) {
+    const u = local / platformDropDownTicks;
+    const eased = 1 - (1 - u) ** 3;
+    return (
+      -platformDropDistancePx +
+      (platformDropDistancePx + platformDropOvershootPx) * eased
+    );
+  }
+  const v = (local - platformDropDownTicks) / platformDropReturnTicks;
+  return (platformDropOvershootPx * (1 + Math.cos(Math.PI * v))) / 2;
 }
 
 /**
@@ -72,7 +82,7 @@ export class VisualEffects {
   private shakeStrength = 0;
   private reducedMotion = false;
   private bounceTimers = new Map<number, number>();
-  private platformDropTimers = new Map<number, number>();
+  private platformDropTimers = new Map<number, PlatformDropState>();
   private frameCounter = 0;
 
   /** Toggle reduced motion, clearing all active particles, drops, and shake immediately. */
@@ -174,20 +184,42 @@ export class VisualEffects {
     return this.bounceTimers.get(platformId) ?? 0;
   }
 
-  /** Start a robotic stepped "ka-chunk" drop-in animation for newly unlocked platforms. */
-  triggerPlatformDrop(platformIds: readonly number[]) {
+  /** Start a smooth layer-by-layer drop with 30% block overshoot and smooth return. */
+  triggerPlatformDrop(
+    platformIds: readonly number[],
+    platformLayers?: readonly number[],
+  ) {
     if (this.reducedMotion) return;
-    for (const id of platformIds) {
-      this.platformDropTimers.set(id, platformDropTicks);
+    for (let i = 0; i < platformIds.length; i++) {
+      const id = platformIds[i];
+      if (id === undefined) continue;
+      const rawLayer = platformLayers?.[i] ?? 0;
+      const layer = Number.isFinite(rawLayer)
+        ? Math.max(0, Math.floor(rawLayer))
+        : 0;
+      this.platformDropTimers.set(id, {
+        elapsed: 0,
+        delay: layer * platformDropLayerDelayTicks,
+      });
     }
   }
 
-  /** Return vertical Y pixel offset (negative above, `+2` final overshoot) during drop-in. */
+  /** Return smooth vertical Y pixel offset (negative above, `+19.2` max overshoot) during drop-in. */
   platformDropOffset(platformId: number): number {
     if (this.reducedMotion) return 0;
-    return computeRoboticDropOffset(
-      this.platformDropTimers.get(platformId) ?? 0,
-    );
+    const state = this.platformDropTimers.get(platformId);
+    if (!state) return 0;
+    return computeSmoothDropOffset(state.elapsed, state.delay);
+  }
+
+  /** Advance active layer-staggered platform drop timers and remove settled entries. */
+  private tickPlatformDrops() {
+    for (const [id, state] of this.platformDropTimers) {
+      state.elapsed++;
+      if (state.elapsed >= state.delay + platformDropTotalTicks) {
+        this.platformDropTimers.delete(id);
+      }
+    }
   }
 
   /** Decrement all active timers in a map, removing expired entries. */
@@ -207,15 +239,7 @@ export class VisualEffects {
       this.shakeMaxFrames = defaultShakeFrames;
     }
     this.tickTimers(this.bounceTimers);
-    this.tickTimers(this.platformDropTimers);
-    if (!this.reducedMotion) {
-      for (const remaining of this.platformDropTimers.values()) {
-        if (isDropChunkImpact(remaining)) {
-          this.shake(platformDropChunkShakePx, platformDropChunkShakeFrames);
-          break;
-        }
-      }
-    }
+    this.tickPlatformDrops();
     this.particles = this.particles.filter((p) => {
       p.life--;
       p.vy += particleGravityPxPerSec2 * p.gravityScale * dtSeconds;

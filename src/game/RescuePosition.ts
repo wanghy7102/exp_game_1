@@ -2,10 +2,51 @@ import {
   maxPlayerX,
   minPlayerX,
   platformDefaults,
+  platformSpikeConfig,
   playerBounds,
   viewport,
 } from "../config";
 import type { DeathReason, Enemy, Platform } from "../events/types";
+
+/**
+ * Return true if the player contacts a lethal spike patch atop a Normal platform.
+ * One-way Normal ledges allow ascending cleanly from below when feet started underneath.
+ */
+export function overlapsSurfaceSpikes(
+  player: {
+    x: number;
+    y: number;
+    prevY: number;
+    vy: number;
+    width: number;
+    height: number;
+  },
+  platform: Platform,
+): boolean {
+  const spikes = platform.spikes;
+  if (!spikes || platform.kind !== "normal") return false;
+  const prevBottom = player.prevY + player.height;
+  // Ignore underside head contact while rising through a one-way Normal ledge.
+  if (
+    player.vy < 0 &&
+    prevBottom > platform.y + platformDefaults.landingTolerancePx
+  ) {
+    return false;
+  }
+  const inset = platformSpikeConfig.hitboxInsetPx;
+  const width = spikes.width - inset * 2;
+  if (width <= 0) return false;
+  return overlaps(
+    player.x,
+    player.y,
+    player.width,
+    player.height,
+    platform.x + spikes.offsetX + inset,
+    platform.y - platformSpikeConfig.heightPx,
+    width,
+    platformSpikeConfig.heightPx,
+  );
+}
 
 /** Test axis-aligned bounding box overlap between two rectangles. */
 export function overlaps(
@@ -111,17 +152,28 @@ function pickMaxSeparationX(
   return bestX;
 }
 
-/** Choose a horizontal spawn position on target, maximizing separation from patrolling enemies. */
+/** Return the widest spike-free horizontal span `[start, end]` on a rescue ledge. */
+function safeLedgeSpan(target: Platform): { start: number; end: number } {
+  const spikes = target.spikes;
+  if (!spikes) return { start: target.x, end: target.x + target.width };
+  const leftEnd = target.x + spikes.offsetX;
+  const rightStart = leftEnd + spikes.width;
+  const leftWidth = leftEnd - target.x;
+  const rightWidth = target.x + target.width - rightStart;
+  return rightWidth >= leftWidth
+    ? { start: rightStart, end: target.x + target.width }
+    : { start: target.x, end: leftEnd };
+}
+
+/** Choose a horizontal spawn position on target, clear of surface spikes and enemies. */
 function chooseRescueX(
   target: Platform,
   playerX: number,
   enemies: readonly Enemy[],
 ): number {
-  const minOnLedge = Math.max(minPlayerX, target.x);
-  const maxOnLedge = Math.min(
-    maxPlayerX,
-    target.x + target.width - playerBounds.width,
-  );
+  const safeSpan = safeLedgeSpan(target);
+  const minOnLedge = Math.max(minPlayerX, safeSpan.start);
+  const maxOnLedge = Math.min(maxPlayerX, safeSpan.end - playerBounds.width);
   if (maxOnLedge <= minOnLedge) return minOnLedge;
   const ledgeEnemies = enemies.filter((e) => e.y + e.height === target.y);
   if (ledgeEnemies.length === 0) {
@@ -131,7 +183,9 @@ function chooseRescueX(
     const enemy = ledgeEnemies[0];
     if (!enemy) return minOnLedge;
     const enemyCenterX = enemy.x + enemy.width / 2;
-    return enemyCenterX > target.x + target.width / 2 ? minOnLedge : maxOnLedge;
+    return enemyCenterX > (safeSpan.start + safeSpan.end) / 2
+      ? minOnLedge
+      : maxOnLedge;
   }
   return pickMaxSeparationX(ledgeEnemies, minOnLedge, maxOnLedge);
 }
