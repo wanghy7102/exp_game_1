@@ -226,3 +226,44 @@ it("keeps Climb and Boss Rush rankings isolated under separate keys", async () =
   expect(readLocalRanking(5, store, bossRushRankingKey)).toEqual([7, 3]);
   expect(readLocalRanking(5, store)).toEqual([42, 15]);
 });
+
+it("rewinds music on pause and explicit setMusic restart while keeping mute position", () => {
+  const media = () =>
+    ({
+      loop: false,
+      paused: true,
+      currentTime: 3.4,
+      onended: null,
+      play: vi.fn(async () => undefined),
+      pause: vi.fn(),
+    }) as unknown as HTMLMediaElement;
+  const music = media();
+  const audio = new AudioManager(music);
+  audio.activate();
+  expect(music.play).toHaveBeenCalledTimes(1);
+
+  // Muting pauses without rewinding the current track position.
+  audio.setMuted(true);
+  expect(music.pause).toHaveBeenCalledTimes(1);
+  expect(music.currentTime).toBe(3.4);
+  audio.setMuted(false);
+  expect(music.play).toHaveBeenCalledTimes(2);
+
+  // Pausing stops and rewinds to 0 so resuming restarts from the beginning.
+  audio.pause(true);
+  expect(music.pause).toHaveBeenCalledTimes(2);
+  expect(music.currentTime).toBe(0);
+  audio.pause(false);
+  expect(music.play).toHaveBeenCalledTimes(3);
+
+  // setMusic on the same track is a no-op by default, and restarts from 0 when requested.
+  music.currentTime = 2.1;
+  audio.setMusic(music);
+  expect(music.pause).toHaveBeenCalledTimes(2);
+  expect(music.currentTime).toBe(2.1);
+
+  audio.setMusic(music, true);
+  expect(music.pause).toHaveBeenCalledTimes(3);
+  expect(music.currentTime).toBe(0);
+  expect(music.play).toHaveBeenCalledTimes(4);
+});
