@@ -250,6 +250,44 @@ describe("VisualEffects", () => {
     expect(
       faded.every((s) => (s.alpha ?? 1) <= 0.5 && (s.alpha ?? 0) > 0),
     ).toBe(true);
+
+    // Dangerous chain colors are dark red (red dominant, brighter than bg/masonry, dimmer than stripe).
+    const channels = (hex: number) => ({
+      r: (hex >> 16) & 0xff,
+      g: (hex >> 8) & 0xff,
+      b: hex & 0xff,
+    });
+    for (const hex of [palette.dangerChainDark, palette.dangerChainLink]) {
+      const { r, g, b } = channels(hex);
+      expect(r).toBeGreaterThan(g);
+      expect(r).toBeGreaterThan(b);
+      expect(luminance(hex)).toBeGreaterThan(luminance(palette.background));
+      expect(luminance(hex)).toBeGreaterThan(luminance(palette.masonry));
+      expect(luminance(hex)).toBeLessThan(luminance(palette.dangerousStripe));
+    }
+    expect(luminance(palette.dangerChainLink)).toBeGreaterThan(
+      luminance(palette.dangerChainDark),
+    );
+
+    // Dangerous platforms use exclusively dark red chain colors.
+    calls.length = 0;
+    drawPlatformChains(mockG, { ...platform, kind: "dangerous" }, 100, 220);
+    const dangerColors = new Set(
+      calls.filter((c) => c.color !== -1).map((c) => c.color),
+    );
+    expect(dangerColors).toEqual(
+      new Set([palette.dangerChainDark, palette.dangerChainLink]),
+    );
+
+    // Bouncy platforms continue using default slate-blue chain colors.
+    calls.length = 0;
+    drawPlatformChains(mockG, { ...platform, kind: "bouncy" }, 100, 220);
+    const bouncyColors = new Set(
+      calls.filter((c) => c.color !== -1).map((c) => c.color),
+    );
+    expect(bouncyColors).toEqual(
+      new Set([palette.chainDark, palette.chainLink]),
+    );
   });
 });
 

@@ -4,6 +4,8 @@ export const palette = {
   masonry: 0x132238,
   chainDark: 0x1c2f4d,
   chainLink: 0x2a4369,
+  dangerChainDark: 0x521b26,
+  dangerChainLink: 0x732735,
   wallBase: 0x243b5e,
   wallMortar: 0x16263f,
   wallEdge: 0x5c85b8,
