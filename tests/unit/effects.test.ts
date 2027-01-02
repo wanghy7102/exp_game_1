@@ -1044,13 +1044,14 @@ describe("drawRollerEnemy", () => {
     return ops;
   };
 
-  it("draws a circular patrol-style enemy with centered eyes and 8 tiny stubby spikes frozen under reducedMotion", () => {
+  it("draws a circular patrol-style enemy with directional centered eyes and 8 tiny orange spikes frozen under reducedMotion", () => {
     const cx = 114;
     const cy = 214;
     const radius = 14;
     const frameRight = captureRoller(0, false, 85);
     const frameSpun = captureRoller(0.8, false, 85);
     const frameLeft = captureRoller(0, false, -85);
+    const frameStill = captureRoller(0, false, 0);
     const tris = frameRight.filter((o) => o.kind === "tri");
     expect(rollerSpikeTipLengthPx).toBe(2);
     expect(tris).toHaveLength(8);
@@ -1075,26 +1076,34 @@ describe("drawRollerEnemy", () => {
     const colors = new Set(frameRight.map((o) => o.color));
     expect(colors).toEqual(
       new Set([
-        palette.spikeBase,
-        palette.spikeTip,
         palette.enemyBody,
         palette.enemyShadow,
         palette.enemyEye,
+        palette.enemyCrown,
       ]),
     );
     // Spikes rotate with rollAngle when motion is enabled, and freeze under reducedMotion.
     expect(frameSpun).not.toEqual(frameRight);
     expect(captureRoller(0, true, 85)).toEqual(captureRoller(0.8, true, 85));
-    // Eyes stay dead-center symmetrically around (cx, cy) regardless of vx or rollAngle.
+    // Eyes stay vertically centered at cy - 2, shift horizontally toward vx, and ignore rollAngle.
     const eyesOf = (ops: ReturnType<typeof captureRoller>) =>
       ops.filter((o) => o.kind === "rect" && o.color === palette.enemyEye);
-    const expectedEyes = [
-      { kind: "rect", color: palette.enemyEye, coords: [cx - 6, cy - 2, 4, 4] },
-      { kind: "rect", color: palette.enemyEye, coords: [cx + 2, cy - 2, 4, 4] },
+    const expectedEyes = (shift: number) => [
+      {
+        kind: "rect",
+        color: palette.enemyEye,
+        coords: [cx - 6 + shift, cy - 2, 4, 4],
+      },
+      {
+        kind: "rect",
+        color: palette.enemyEye,
+        coords: [cx + 2 + shift, cy - 2, 4, 4],
+      },
     ];
-    expect(eyesOf(frameRight)).toEqual(expectedEyes);
-    expect(eyesOf(frameLeft)).toEqual(expectedEyes);
-    expect(eyesOf(frameSpun)).toEqual(expectedEyes);
+    expect(eyesOf(frameRight)).toEqual(expectedEyes(2));
+    expect(eyesOf(frameLeft)).toEqual(expectedEyes(-2));
+    expect(eyesOf(frameStill)).toEqual(expectedEyes(0));
+    expect(eyesOf(frameSpun)).toEqual(expectedEyes(2));
     // Curved lower shadow arc stays strictly within body radius.
     const shadow = frameRight.filter(
       (o) => o.kind === "poly" && o.color === palette.enemyShadow,

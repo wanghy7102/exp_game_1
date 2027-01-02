@@ -69,8 +69,8 @@ function drawStubbySpikes(
     const ly = cy + Math.sin(a - spikeBaseHalfAngleRad) * baseRadius;
     const rx = cx + Math.cos(a + spikeBaseHalfAngleRad) * baseRadius;
     const ry = cy + Math.sin(a + spikeBaseHalfAngleRad) * baseRadius;
-    g.fillStyle(palette.spikeBase).fillTriangle(lx, ly, tipX, tipY, rx, ry);
-    g.fillStyle(palette.spikeTip).fillRect(
+    g.fillStyle(palette.enemyBody).fillTriangle(lx, ly, tipX, tipY, rx, ry);
+    g.fillStyle(palette.enemyCrown).fillRect(
       Math.round(tipX),
       Math.round(tipY),
       1,
@@ -81,7 +81,8 @@ function drawStubbySpikes(
 
 /**
  * Draw a rolling enemy styled like a regular patrol enemy as a circle (`28×28`)
- * with dead-center eyes and 8 tiny stubby radial spikes (frozen upright under `reducedMotion`).
+ * with vertically centered directional eyes and 8 tiny orange stubby spikes
+ * (spikes freeze upright under `reducedMotion`).
  */
 export function drawRollerEnemy(
   g: Phaser.GameObjects.Graphics,
@@ -103,8 +104,9 @@ export function drawRollerEnemy(
     buildShadowArcPoints(cx, cy, radius, radius * shadowOffsetRatio),
     true,
   );
+  const shift = Math.sign(enemy.vx) * 2;
   const eyeY = Math.round(cy - eyeSizePx / 2);
   g.fillStyle(palette.enemyEye)
-    .fillRect(Math.round(cx - 6), eyeY, eyeSizePx, eyeSizePx)
-    .fillRect(Math.round(cx + 2), eyeY, eyeSizePx, eyeSizePx);
+    .fillRect(Math.round(cx - 6 + shift), eyeY, eyeSizePx, eyeSizePx)
+    .fillRect(Math.round(cx + 2 + shift), eyeY, eyeSizePx, eyeSizePx);
 }
