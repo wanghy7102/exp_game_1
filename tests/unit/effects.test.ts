@@ -151,6 +151,7 @@ describe("VisualEffects", () => {
     expect(computeChainAlpha(viewport.height + cameraConfig.cullBelowPx)).toBe(
       0,
     );
+    expect(chainFadeHeightPx).toBe(72);
     expect(computeChainLinkAlpha(1, 0)).toBe(1);
     expect(computeChainLinkAlpha(1, chainFadeHeightPx / 2)).toBeCloseTo(0.5);
     expect(computeChainLinkAlpha(1, chainFadeHeightPx)).toBe(0);
@@ -197,6 +198,8 @@ describe("VisualEffects", () => {
       .slice(0, styles.length / 2)
       .filter((s) => s.color === palette.chainDark)
       .map((s) => s.alpha ?? -1);
+    // Anchor + 4 rings at distAbove = 0, 20, 40, 60 (stops before 72 px fade cutoff).
+    expect(leftRingAlphas).toHaveLength(5);
     expect(leftRingAlphas[0]).toBe(1);
     expect(leftRingAlphas[1]).toBe(1);
     for (let i = 2; i < leftRingAlphas.length; i++) {
