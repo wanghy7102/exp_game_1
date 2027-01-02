@@ -5,15 +5,16 @@ import { palette } from "./palette";
 const hpBarHeightPx = 5;
 const hpBarGapPx = 9;
 const hpSegmentGapPx = 1;
+const minHpSegmentWidthPx = 1;
 
-/** Draw a segmented HP bar centered above a boss enemy. */
+/** Draw a segmented HP bar above a boss, switching to a proportional fill at very high HP. */
 function drawBossHpBar(
   g: Phaser.GameObjects.Graphics,
   enemy: Enemy,
   x: number,
   y: number,
 ) {
-  const maxHp = enemy.maxHp ?? 1;
+  const maxHp = Math.max(1, enemy.maxHp ?? 1);
   const hp = Math.max(0, Math.min(maxHp, enemy.hp ?? maxHp));
   const barWidth = enemy.width;
   const barY = y - hpBarGapPx - hpBarHeightPx;
@@ -25,9 +26,25 @@ function drawBossHpBar(
   );
   const segWidth = (barWidth - hpSegmentGapPx * (maxHp - 1)) / maxHp;
   g.fillStyle(palette.bossHpFill);
+  if (segWidth < minHpSegmentWidthPx) {
+    // At very high Boss Rush HP, 1 px segments + gaps exceed barWidth; draw a continuous fill.
+    if (hp <= 0) return;
+    const fillWidth = Math.max(
+      1,
+      Math.min(barWidth, Math.round((hp / maxHp) * barWidth)),
+    );
+    g.fillRect(x, barY, fillWidth, hpBarHeightPx);
+    return;
+  }
+  const stride = segWidth + hpSegmentGapPx;
   for (let i = 0; i < hp; i++) {
-    const segX = Math.round(x + i * (segWidth + hpSegmentGapPx));
-    g.fillRect(segX, barY, Math.max(1, Math.round(segWidth)), hpBarHeightPx);
+    const segX = Math.round(x + i * stride);
+    const segEnd = Math.min(
+      x + barWidth,
+      Math.round(x + i * stride + segWidth),
+    );
+    // Rounding start and end independently prevents half-pixel widths from overflowing barWidth.
+    g.fillRect(segX, barY, Math.max(1, segEnd - segX), hpBarHeightPx);
   }
 }
 
