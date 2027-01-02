@@ -5,6 +5,7 @@
 - **Resolution:** `480×640` portrait logical canvas scaled with `Phaser.Scale.FIT` (`pixelArt: true`).
 - **Palette (high figure-ground contrast on dark slate interior):**
   - Tower background: `#0e192b` with subtle parallax masonry `#132238`
+  - Platform suspension chains (lighter than background/masonry, dimmer than ledges): outer ring/anchor `#1c2f4d`, inner link `#2a4369`
   - Solid brick walls (`6 px` rails aligned to physics bounds): `#243b5e`, mortar `#16263f`, edge `#5c85b8`
   - **Normal** platform: `#8ea9c4`, cap `#dbe9f7`, shadow `#4f6885`
   - **Bouncy** pad: `#1f6b4b`, cap `#62f5a9`, chevron `#d8ffe8`

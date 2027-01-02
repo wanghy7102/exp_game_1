@@ -140,7 +140,28 @@ describe("VisualEffects", () => {
     expect(fx.platformDropOffset(42)).toBe(0);
   });
 
-  it("fades and draws darker-background platform chains symmetrically on both sides", () => {
+  it("fades and draws lighter-than-background platform chains symmetrically on both sides", () => {
+    const luminance = (hex: number) => {
+      const r = (hex >> 16) & 0xff;
+      const g = (hex >> 8) & 0xff;
+      const b = hex & 0xff;
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    expect(luminance(palette.chainDark)).toBeGreaterThan(
+      luminance(palette.background),
+    );
+    expect(luminance(palette.chainDark)).toBeGreaterThan(
+      luminance(palette.masonry),
+    );
+    expect(luminance(palette.chainLink)).toBeGreaterThan(
+      luminance(palette.chainDark),
+    );
+    expect(luminance(palette.chainLink)).toBeLessThan(
+      luminance(palette.platformShadow),
+    );
+    expect(luminance(palette.chainLink)).toBeLessThan(
+      luminance(palette.platformFill),
+    );
     expect(computeChainAlpha(0)).toBe(0);
     expect(computeChainAlpha(-10)).toBe(0);
     expect(computeChainAlpha(300)).toBe(1);

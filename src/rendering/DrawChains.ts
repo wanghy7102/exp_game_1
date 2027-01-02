@@ -91,7 +91,7 @@ function drawSingleChain(
   }
 }
 
-/** Draw subtle 2× darker-background suspension chains on both sides of a platform. */
+/** Draw subtle 2× lighter-than-background suspension chains on both sides of a platform. */
 export function drawPlatformChains(
   g: Phaser.GameObjects.Graphics,
   platform: Platform,
