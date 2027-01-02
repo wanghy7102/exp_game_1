@@ -7,7 +7,22 @@ import { palette } from "./palette";
 export const chainInsetPx = 10;
 
 /** Vertical distance over which each chain fades from solid at the platform to transparent above. */
-export const chainFadeHeightPx = 180;
+export const chainFadeHeightPx = 72;
+
+interface ChainColors {
+  readonly ring: number;
+  readonly link: number;
+}
+
+const defaultChainColors: ChainColors = {
+  ring: palette.chainDark,
+  link: palette.chainLink,
+};
+
+const dangerChainColors: ChainColors = {
+  ring: palette.dangerChainDark,
+  link: palette.dangerChainLink,
+};
 
 const chainLinkPitchPx = 20;
 const anchorWidthPx = 12;
@@ -43,8 +58,9 @@ function drawRingLink(
   centerX: number,
   linkY: number,
   alpha: number,
+  colors: ChainColors,
 ) {
-  g.fillStyle(palette.chainDark, alpha);
+  g.fillStyle(colors.ring, alpha);
   g.fillRect(centerX - 4, linkY - 10, 2, 8);
   g.fillRect(centerX + 2, linkY - 10, 2, 8);
   g.fillRect(centerX - 2, linkY - 12, 4, 2);
@@ -60,10 +76,11 @@ function drawSingleChain(
   cx: number,
   anchorY: number,
   baseAlpha: number,
+  colors: ChainColors,
 ) {
   const centerX = Math.round(cx);
   const startY = Math.round(anchorY) - 4;
-  g.fillStyle(palette.chainDark, baseAlpha);
+  g.fillStyle(colors.ring, baseAlpha);
   g.fillRect(
     centerX - anchorWidthPx / 2,
     startY,
@@ -78,20 +95,20 @@ function drawSingleChain(
     const distAbove = startY - linkY;
     const ringAlpha = computeChainLinkAlpha(baseAlpha, distAbove);
     if (ringAlpha <= 0) break;
-    drawRingLink(g, centerX, linkY, ringAlpha);
+    drawRingLink(g, centerX, linkY, ringAlpha, colors);
     const bridgeAlpha = computeChainLinkAlpha(
       baseAlpha,
       distAbove + chainLinkPitchPx / 2,
     );
     if (bridgeAlpha > 0) {
       // Flush 4×8 connecting link spanning between adjacent outer rings (zero overlap seam).
-      g.fillStyle(palette.chainLink, bridgeAlpha);
+      g.fillStyle(colors.link, bridgeAlpha);
       g.fillRect(centerX - 2, linkY - 20, 4, 8);
     }
   }
 }
 
-/** Draw subtle 2× darker-background suspension chains on both sides of a platform. */
+/** Draw 2× suspension chains on both sides (dark red for Dangerous, slate for Normal/Bouncy). */
 export function drawPlatformChains(
   g: Phaser.GameObjects.Graphics,
   platform: Platform,
@@ -100,6 +117,8 @@ export function drawPlatformChains(
 ) {
   const alpha = computeChainAlpha(anchorY);
   if (alpha <= 0) return;
-  drawSingleChain(g, x + chainInsetPx, anchorY, alpha);
-  drawSingleChain(g, x + platform.width - chainInsetPx, anchorY, alpha);
+  const colors =
+    platform.kind === "dangerous" ? dangerChainColors : defaultChainColors;
+  drawSingleChain(g, x + chainInsetPx, anchorY, alpha, colors);
+  drawSingleChain(g, x + platform.width - chainInsetPx, anchorY, alpha, colors);
 }

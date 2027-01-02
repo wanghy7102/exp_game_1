@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import {
+  enemyBounds,
   extraLifeBounds,
   fixedStepSeconds,
   playerBounds,
@@ -154,8 +155,11 @@ export class GameRenderer {
       loop.on("playerBounced", ({ platformId, platformTop }) =>
         this.onPlayerBounced(platformId, platformTop),
       ),
-      loop.on("enemyStomped", ({ enemyTop, enemyKind }) =>
-        this.onEnemyStomped(enemyTop, enemyKind),
+      loop.on("enemyStomped", ({ enemyTop, enemyKind, fromBelow }) =>
+        this.onEnemyStomped(
+          fromBelow ? enemyTop + enemyBounds.height : enemyTop,
+          enemyKind,
+        ),
       ),
       loop.on("playerDied", () => fx.reset()),
     ]);
