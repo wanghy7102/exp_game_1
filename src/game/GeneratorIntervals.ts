@@ -1,14 +1,17 @@
 import {
   extraLifeIntervalBlocks,
   platformDefaults,
+  platformSpikeConfig,
   playableMaxX,
   playableMinX,
   playerBounds,
 } from "../config";
-import type { Platform } from "../events/types";
+import type { Platform, PlatformSpike } from "../events/types";
 
 const bouncyUnlockTier = 2;
 const bouncyChance = 0.18;
+const surfaceSpikeUnlockTier = 4;
+const surfaceSpikeChance = 0.24;
 
 // Discrete 60 Hz bouncy apex (~198.3 px) + player height (36 px) ≈ 234.3 px,
 // leaving clearance under a tier +4 platform bottom (4 × 64 - 14 = 242 px).
@@ -82,6 +85,19 @@ export function pruneSpans(
   return spans.filter((span) => span.tierIndex > tierIndex - maxTiers);
 }
 
+/** Return true if `[x, x + width]` clears `prevPrevSafe` expanded by hazardClearancePx. */
+export function clearsPrevPrevCeiling(
+  x: number,
+  width: number,
+  prevPrevSafe: Platform | undefined,
+): boolean {
+  if (!prevPrevSafe) return true;
+  const clearance = platformDefaults.hazardClearancePx;
+  return (
+    x + width <= prevPrevSafe.x - clearance ||
+    x >= prevPrevSafe.x + prevPrevSafe.width + clearance
+  );
+}
 /** Return true if a horizontal span overlaps any active bouncy launch column below. */
 export function overlapsRecentBouncy(
   pads: readonly TierSpan[],
@@ -180,4 +196,35 @@ export function rollSafePlatformKind(
   const allowBouncy =
     !approaching && tierIndex >= bouncyUnlockTier && rng() < bouncyChance;
   return allowBouncy ? "bouncy" : "normal";
+}
+
+/** Optionally spawn a localized spike patch at one end of an enemy-free Normal platform. */
+export function createOptionalSurfaceSpikes(
+  tierIndex: number,
+  ctx: HazardPlacementContext,
+  rng: () => number,
+): PlatformSpike | undefined {
+  const { safe, prevSafe, prevPrevSafe, pads } = ctx;
+  const skip =
+    tierIndex < surfaceSpikeUnlockTier ||
+    safe.kind !== "normal" ||
+    safe.width < platformDefaults.normalWidth ||
+    rng() >= surfaceSpikeChance;
+  if (skip) return undefined;
+  const w = platformSpikeConfig.widthPx;
+  const right = safe.width - w;
+  const order =
+    prevSafe.x + prevSafe.width / 2 <= safe.x + safe.width / 2
+      ? [right, 0]
+      : [0, right];
+  for (const offsetX of order) {
+    const sx = safe.x + offsetX;
+    if (
+      !overlapsRecentBouncy(pads, sx, w, tierIndex) &&
+      clearsPrevPrevCeiling(sx, w, prevPrevSafe)
+    ) {
+      return { offsetX, width: w };
+    }
+  }
+  return undefined;
 }
