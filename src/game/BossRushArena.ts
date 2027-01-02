@@ -1,6 +1,8 @@
 import {
   blockHeightPx,
   bossBigConfig,
+  bossMidConfig,
+  bossRushHpScaling,
   platformDefaults,
   playableMaxX,
   playerBounds,
@@ -9,7 +11,11 @@ import {
 } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type { Enemy, Events, Platform } from "../events/types";
-import { createBigBoss, createFullWidthFloor } from "./GeneratorEntities";
+import {
+  computeDropLayers,
+  createBigBoss,
+  createFullWidthFloor,
+} from "./GeneratorEntities";
 
 /** Number of centered climbing blocks forming the ladder between Boss Rush arenas. */
 export const bossRushLadderBlocks = 4;
@@ -23,6 +29,26 @@ export const bossRushWallMarginPx = 28;
 const firstWaveIndex = 1;
 const centerDivisor = 2;
 
+/** Convert a 1-based Boss Rush wave input into a safe non-negative wave offset. */
+function toWaveOffset(wave: number): number {
+  const safeWave = Number.isFinite(wave) ? Math.floor(wave) : firstWaveIndex;
+  return Math.max(0, safeWave - firstWaveIndex);
+}
+
+/** Compute the 1-based Boss Rush wave's Stage-1 `bossBig` HP (Wave 1 starts at base HP). */
+export function bossRushBigHp(wave: number): number {
+  return bossBigConfig.hp + toWaveOffset(wave) * bossRushHpScaling.bigHpPerWave;
+}
+
+/** Compute the 1-based Boss Rush wave's Stage-2 `bossMid` HP (gains +1 every 2 waves). */
+export function bossRushMidHp(wave: number): number {
+  return (
+    bossMidConfig.hp +
+    Math.floor(toWaveOffset(wave) / bossRushHpScaling.midHpWaveInterval) *
+      bossRushHpScaling.midHpStep
+  );
+}
+
 /**
  * Create a Boss Rush Stage-1 Big Boss on the right side of an arena deck.
  * Boss Rush stores its 1-based wave index in `bossTier` (instead of Climb's block tier).
@@ -35,11 +61,13 @@ export function createBossRushBoss(
   moving: boolean,
 ): Enemy {
   const base = createBigBoss(id, arenaY, wave);
+  const hp = bossRushBigHp(wave);
+  const splitHp = bossRushMidHp(wave);
   const x = Math.round(
     playableMaxX - bossBigConfig.width - bossRushWallMarginPx,
   );
   const vx = moving ? -bossBigConfig.speedPxPerSec : 0;
-  return { ...base, x, vx };
+  return { ...base, x, vx, hp, maxHp: hp, splitHp };
 }
 
 /** Build the 4 centered Normal ladder platforms leading up from baseArenaY to the next arena. */
@@ -166,6 +194,7 @@ export class BossRushArena {
     loop.emit({
       type: "platformsDropped",
       platformIds: added.map((platform) => platform.id),
+      platformLayers: computeDropLayers(added),
     });
     loop.emit({ type: "bossRushArenaUnlocked", arenaY: nextArenaY });
     loop.emit({ type: "enemiesAdded", enemies: [nextBoss] });

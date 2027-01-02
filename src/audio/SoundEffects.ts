@@ -78,6 +78,7 @@ export class SoundEffects {
       useBossRush && this.options.bossRushMusic
         ? this.options.bossRushMusic
         : this.options.music,
+      true,
     );
   }
 
@@ -164,7 +165,7 @@ export class SoundEffects {
     if (!this.activated || this.muted || this.closed) return;
     if (!this.claimCooldown(name)) return;
     const cue = this.options.cues[name];
-    cue.currentTime = 0;
+    rewindSafely(cue);
     void cue.play().catch(() => undefined);
   }
 
@@ -172,7 +173,7 @@ export class SoundEffects {
   private stopCue(name: CueName) {
     const cue = this.options.cues[name];
     cue.pause();
-    cue.currentTime = 0;
+    rewindSafely(cue);
   }
 
   /** Stop and rewind standalone cues (`die`, `ui`) on mute, blur, or shutdown. */

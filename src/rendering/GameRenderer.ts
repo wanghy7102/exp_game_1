@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import {
+  enemyBounds,
   extraLifeBounds,
   fixedStepSeconds,
   playerBounds,
@@ -13,6 +14,7 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../events/types";
+import { drawBackdrop } from "./DrawBackdrop";
 import { syncEnemiesWithDrops } from "./DrawBoss";
 import { drawPlatformChains } from "./DrawChains";
 import {
@@ -20,7 +22,6 @@ import {
   drawDangerEdge,
   drawDangerousPlatform,
   drawEnemies,
-  drawMasonryBackdrop,
   drawNormalPlatform,
   drawPlayer,
   drawWalls,
@@ -132,8 +133,8 @@ export class GameRenderer {
           true,
         ),
       ),
-      loop.on("platformsDropped", ({ platformIds }) =>
-        fx.triggerPlatformDrop(platformIds),
+      loop.on("platformsDropped", ({ platformIds, platformLayers }) =>
+        fx.triggerPlatformDrop(platformIds, platformLayers),
       ),
       this.subscribeActionEffects(loop),
     ]);
@@ -154,8 +155,11 @@ export class GameRenderer {
       loop.on("playerBounced", ({ platformId, platformTop }) =>
         this.onPlayerBounced(platformId, platformTop),
       ),
-      loop.on("enemyStomped", ({ enemyTop, enemyKind }) =>
-        this.onEnemyStomped(enemyTop, enemyKind),
+      loop.on("enemyStomped", ({ enemyTop, enemyKind, fromBelow }) =>
+        this.onEnemyStomped(
+          fromBelow ? enemyTop + enemyBounds.height : enemyTop,
+          enemyKind,
+        ),
       ),
       loop.on("playerDied", () => fx.reset()),
     ]);
@@ -190,10 +194,8 @@ export class GameRenderer {
   ) {
     this.lastPlayerCenterX = player.x + player.width / 2;
     const shake = this.effects.getShakeOffset();
-    const { width, height } = viewport;
     graphics.clear();
-    graphics.fillStyle(palette.background).fillRect(0, 0, width, height);
-    drawMasonryBackdrop(graphics, this.cameraTop);
+    drawBackdrop(graphics, this.cameraTop, this.animTicks, this.reducedMotion);
     this.drawChains(graphics, shake.x, shake.y);
     this.drawPlatforms(graphics, shake.x, shake.y);
     const starTicks = this.reducedMotion ? 0 : this.animTicks;
@@ -206,7 +208,7 @@ export class GameRenderer {
       starTicks,
     );
     const synced = syncEnemiesWithDrops(this.enemies, this.platforms, (id) =>
-      this.effects.platformDropOffset(id),
+      Math.round(this.effects.platformDropOffset(id)),
     );
     drawEnemies(graphics, synced, this.cameraTop, shake.x, shake.y);
     drawPlayer(
@@ -229,13 +231,13 @@ export class GameRenderer {
     sy: number,
   ) {
     for (const platform of this.platforms) {
-      const dropY = this.effects.platformDropOffset(platform.id);
+      const dropY = Math.round(this.effects.platformDropOffset(platform.id));
       const press =
         platform.kind === "bouncy" && this.effects.bounceFlash(platform.id) > 0
           ? 3
           : 0;
       const anchorY =
-        Math.round(platform.y - this.cameraTop) + sy + dropY + press;
+        Math.round(platform.y - this.cameraTop) + dropY + sy + press;
       drawPlatformChains(graphics, platform, platform.x + sx, anchorY);
     }
   }
@@ -247,8 +249,8 @@ export class GameRenderer {
     sy: number,
   ) {
     for (const platform of this.platforms) {
-      const dropY = this.effects.platformDropOffset(platform.id);
-      const screenY = Math.round(platform.y - this.cameraTop) + sy + dropY;
+      const dropY = Math.round(this.effects.platformDropOffset(platform.id));
+      const screenY = Math.round(platform.y - this.cameraTop) + dropY + sy;
       if (screenY + platform.height < -12 || screenY - 12 > viewport.height)
         continue;
       const x = platform.x + sx;

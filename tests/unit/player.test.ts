@@ -57,6 +57,25 @@ function createHarness() {
       bounceVy,
     });
   };
+  const hitFromBelow = (enemyTop: number) => {
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: 77,
+      enemyTop,
+      enemyKind: "patrol",
+      fastFalling: false,
+      fromBelow: true,
+    });
+  };
+  const stompPatrol = (enemyTop: number) => {
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: 78,
+      enemyTop,
+      enemyKind: "patrol",
+      fastFalling: false,
+    });
+  };
   const bouncePadAt = (platformTop: number) => {
     loop.emit({ type: "playerBounced", platformId: 1, platformTop });
   };
@@ -65,6 +84,8 @@ function createHarness() {
     step,
     landAt,
     stompBoss,
+    hitFromBelow,
+    stompPatrol,
     bouncePadAt,
     restart,
     getJumps: () => jumps,
@@ -248,5 +269,22 @@ describe("Player kinematics", () => {
     resetH.stompBoss(400, 428, -476);
     resetH.restart();
     expect(resetH.step().vx).toBe(0);
+  });
+
+  it("preserves upward position and velocity on fromBelow enemy hits while bouncing on normal stomps", () => {
+    const h = createHarness();
+    const launched = h.step({ jumpHeld: true, jumpPressed: true });
+    h.hitFromBelow(launched.y - 12);
+    const next = h.step({ jumpHeld: true });
+    expect(next.vy).toBeCloseTo(launched.vy + 1800 * fixedStepSeconds, 5);
+    expect(next.y).toBeCloseTo(launched.y + next.vy * fixedStepSeconds, 5);
+
+    // Normal patrol stomp still snaps above enemyTop and launches at stompBounceVelocityPxPerSec.
+    const stompH = createHarness();
+    stompH.step({ jumpHeld: true, jumpPressed: true });
+    stompH.stompPatrol(400);
+    const bounced = stompH.step({ jumpHeld: true });
+    expect(bounced.vy).toBeCloseTo(-560 + 1800 * fixedStepSeconds, 5);
+    expect(bounced.y).toBeCloseTo(400 - 36 + bounced.vy * fixedStepSeconds, 5);
   });
 });
