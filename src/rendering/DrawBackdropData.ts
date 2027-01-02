@@ -70,3 +70,18 @@ export const starSpecs = [
   { x: 196, y: 286, s: 2, warm: false },
   { x: 344, y: 262, s: 2, warm: true },
 ] as const;
+
+/** Linearly interpolate two 24-bit RGB hex colors with `t` clamped to `[0, 1]`. */
+export function lerpColor(a: number, b: number, t: number): number {
+  const k = Math.max(0, Math.min(1, t));
+  const ar = (a >> 16) & 0xff;
+  const ag = (a >> 8) & 0xff;
+  const ab = a & 0xff;
+  const br = (b >> 16) & 0xff;
+  const bg = (b >> 8) & 0xff;
+  const bb = b & 0xff;
+  const r = Math.round(ar + (br - ar) * k);
+  const g = Math.round(ag + (bg - ag) * k);
+  const bl = Math.round(ab + (bb - ab) * k);
+  return (r << 16) | (g << 8) | bl;
+}

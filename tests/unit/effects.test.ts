@@ -17,6 +17,11 @@ import {
 } from "../../src/rendering/DrawBackdrop";
 import { drawBossEnemy } from "../../src/rendering/DrawBoss";
 import {
+  castleCrownHeightPx,
+  castleFacadeDepthPx,
+  drawCastleTop,
+} from "../../src/rendering/DrawCastle";
+import {
   drawMasonryBackdrop,
   drawNormalPlatform,
 } from "../../src/rendering/DrawPrimitives";
@@ -747,18 +752,89 @@ describe("drawBackdrop altitude zones", () => {
       expect(r.h).toBeGreaterThan(0);
     }
 
-    // Exact seam: cameraTop = -1040 stays on the original tower fast path; -1041 introduces hills + rim.
-    const seamLowColors = new Set(captureDraw(-1040).map((c) => c.color));
-    expect(seamLowColors).toEqual(
+    // Exact seam: cameraTop = -1040 + castleFacadeDepthPx stays pure original tower.
+    const pureOriginalColors = new Set(
+      captureDraw(-1040 + castleFacadeDepthPx).map((c) => c.color),
+    );
+    expect(pureOriginalColors).toEqual(
       new Set([palette.background, palette.masonry]),
     );
+
+    // cameraTop = -1040 (towerTopScreenY = 0) draws the castle parapet facade without hills yet.
+    const facadeColors = new Set(captureDraw(-1040).map((c) => c.color));
+    expect(facadeColors.has(palette.towerRim)).toBe(true);
+    expect(facadeColors.has(palette.castleBevel)).toBe(true);
+    expect(facadeColors.has(palette.castleSlit)).toBe(true);
+    expect(facadeColors.has(palette.hillNear)).toBe(false);
+
+    // cameraTop = -1041 (towerTopScreenY = 1) reveals hills + castle battlements + clipped masonry.
     const seamHigh = captureDraw(-1041);
     const seamHighColors = new Set(seamHigh.map((c) => c.color));
     expect(seamHighColors.has(palette.towerRim)).toBe(true);
+    expect(seamHighColors.has(palette.castleBevel)).toBe(true);
+    expect(seamHighColors.has(palette.castleBanner)).toBe(true);
     expect(seamHighColors.has(palette.hillNear)).toBe(true);
     for (const brick of seamHigh.filter((c) => c.color === palette.masonry)) {
       expect(brick.y ?? 0).toBeGreaterThanOrEqual(1);
     }
+
+    // Castle crown remains drawn just past viewport.height until clearing castleCrownHeightPx.
+    const crownLeaving = new Set(
+      captureDraw(-1040 - viewport.height - 20).map((c) => c.color),
+    );
+    expect(crownLeaving.has(palette.castleBanner)).toBe(true);
+    const crownGone = new Set(
+      captureDraw(-1040 - viewport.height - castleCrownHeightPx).map(
+        (c) => c.color,
+      ),
+    );
+    expect(crownGone.has(palette.castleBanner)).toBe(false);
+  });
+
+  it("draws castle battlements, slits, and pennants that wave only when reducedMotion is off", () => {
+    const captureCastle = (animTicks: number, reducedMotion: boolean) => {
+      const rects: {
+        color: number;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+      }[] = [];
+      let color = -1;
+      const mockG = {
+        fillStyle(next: number) {
+          color = next;
+          return mockG;
+        },
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ color, x, y, w, h });
+          return mockG;
+        },
+      } as unknown as Phaser.GameObjects.Graphics;
+      drawCastleTop(mockG, 300, animTicks, reducedMotion);
+      return rects;
+    };
+
+    const frameA = captureCastle(0, false);
+    const frameB = captureCastle(12, false);
+    const colors = new Set(frameA.map((r) => r.color));
+    expect(colors.has(palette.towerRim)).toBe(true);
+    expect(colors.has(palette.castleBevel)).toBe(true);
+    expect(colors.has(palette.castleSlit)).toBe(true);
+    expect(colors.has(palette.castleBanner)).toBe(true);
+    expect(frameB).not.toEqual(frameA);
+    // Pin crown/facade constants to actual drawn vertical bounds.
+    expect(Math.min(...frameA.map((r) => r.y))).toBe(300 - castleCrownHeightPx);
+    expect(Math.max(...frameA.map((r) => r.y + r.h))).toBe(
+      300 + castleFacadeDepthPx,
+    );
+    // Keep castle geometry strictly inside the playable tower walls [6, 474] on both wave frames.
+    for (const r of [...frameA, ...frameB]) {
+      expect(r.x).toBeGreaterThanOrEqual(6);
+      expect(r.x + r.w).toBeLessThanOrEqual(viewport.width - 6);
+    }
+    // Under reducedMotion, pennant flags stay completely static.
+    expect(captureCastle(0, true)).toEqual(captureCastle(12, true));
   });
 
   it("wraps sky clouds smoothly without jumping and twinkles space stars when reducedMotion is off", () => {

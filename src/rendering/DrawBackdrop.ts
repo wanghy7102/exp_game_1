@@ -4,9 +4,15 @@ import {
   backdropZones,
   cloudSpecs,
   hillRidges,
+  lerpColor,
   starSpecs,
   type HillRidge,
 } from "./DrawBackdropData";
+import {
+  castleCrownHeightPx,
+  castleFacadeDepthPx,
+  drawCastleTop,
+} from "./DrawCastle";
 import { drawMasonryBackdrop } from "./DrawPrimitives";
 import { palette } from "./palette";
 
@@ -22,7 +28,6 @@ const spaceFadeEndBlock = 132;
 const cloudFadeEndBlock = 124;
 const cloudCellPx = 220;
 const spaceCellPx = 320;
-const towerRimHeightPx = 4;
 
 /** Return the active altitude backdrop zone for a world block height. */
 export function backdropZoneAtBlock(block: number): BackdropZone {
@@ -32,21 +37,6 @@ export function backdropZoneAtBlock(block: number): BackdropZone {
   if (block < backdropZones.skyStartBlock) return "hills";
   if (block < backdropZones.spaceStartBlock) return "sky";
   return "space";
-}
-
-/** Linearly interpolate two 24-bit RGB hex colors with `t` clamped to `[0, 1]`. */
-function lerpColor(a: number, b: number, t: number): number {
-  const k = Math.max(0, Math.min(1, t));
-  const ar = (a >> 16) & 0xff;
-  const ag = (a >> 8) & 0xff;
-  const ab = a & 0xff;
-  const br = (b >> 16) & 0xff;
-  const bg = (b >> 8) & 0xff;
-  const bb = b & 0xff;
-  const r = Math.round(ar + (br - ar) * k);
-  const g = Math.round(ag + (bg - ag) * k);
-  const bl = Math.round(ab + (bb - ab) * k);
-  return (r << 16) | (g << 8) | bl;
 }
 
 /** Compute the atmospheric sky/space fill color at the given climbing block height. */
@@ -266,7 +256,7 @@ export function drawBackdrop(
   const hillsBottomWorldY =
     startBaselineY - backdropZones.hillsStartBlock * blockHeightPx;
   const towerTopScreenY = Math.round(hillsBottomWorldY - cameraTop);
-  if (towerTopScreenY <= 0) {
+  if (towerTopScreenY <= -castleFacadeDepthPx) {
     g.fillStyle(palette.background).fillRect(
       0,
       0,
@@ -276,24 +266,24 @@ export function drawBackdrop(
     drawMasonryBackdrop(g, cameraTop);
     return;
   }
-  const skyBottom = Math.min(viewport.height, towerTopScreenY);
-  drawSkyGradient(g, cameraTop, skyBottom);
-  drawSpaceLayer(g, cameraTop, skyBottom, animTicks, reducedMotion);
-  drawSkyClouds(g, cameraTop, skyBottom, animTicks, reducedMotion);
-  drawHillsBand(g, towerTopScreenY, skyBottom);
+  if (towerTopScreenY > 0) {
+    const skyBottom = Math.min(viewport.height, towerTopScreenY);
+    drawSkyGradient(g, cameraTop, skyBottom);
+    drawSpaceLayer(g, cameraTop, skyBottom, animTicks, reducedMotion);
+    drawSkyClouds(g, cameraTop, skyBottom, animTicks, reducedMotion);
+    drawHillsBand(g, towerTopScreenY, skyBottom);
+  }
   if (towerTopScreenY < viewport.height) {
+    const towerStart = Math.max(0, towerTopScreenY);
     g.fillStyle(palette.background).fillRect(
       0,
-      towerTopScreenY,
+      towerStart,
       viewport.width,
-      viewport.height - towerTopScreenY,
+      viewport.height - towerStart,
     );
-    drawMasonryBackdrop(g, cameraTop, towerTopScreenY);
-    g.fillStyle(palette.towerRim).fillRect(
-      0,
-      towerTopScreenY,
-      viewport.width,
-      towerRimHeightPx,
-    );
+    drawMasonryBackdrop(g, cameraTop, towerStart);
+  }
+  if (towerTopScreenY < viewport.height + castleCrownHeightPx) {
+    drawCastleTop(g, towerTopScreenY, animTicks, reducedMotion);
   }
 }
