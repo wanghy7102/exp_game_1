@@ -122,6 +122,8 @@ export function stepRollerEnemy(
     y: landed ? landed.y - enemy.height : candidateY,
     vx: nextVx,
     vy: landed ? 0 : nextVy,
-    rollAngle: (enemy.rollAngle ?? 0) + (nextX - enemy.x) / radius,
+    rollAngle:
+      (enemy.rollAngle ?? 0) +
+      ((nextX - enemy.x) / radius) * rollerConfig.spinScale,
   };
 }

@@ -77,7 +77,7 @@ describe("rolling spiked enemy physics & contacts", () => {
     let sawSpiked = false;
     let droppedOff = false;
 
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 260; i++) {
       roller = stepRollerEnemy(roller, platforms);
       if (roller.x >= 180 && roller.x < 260 && roller.y === 200) {
         sawBouncy = true;
@@ -122,7 +122,7 @@ describe("rolling spiked enemy physics & contacts", () => {
     expect(rightHit.x).toBe(playableMaxX - rollerConfig.width);
     expect(rightHit.vx).toBe(-rollerConfig.speedPxPerSec);
 
-    // At terminal fall speed (~7.67 px/tick), landing catches without tunneling.
+    // At terminal fall speed (5.0 px/tick < 8 px landingTolerancePx), landing catches cleanly.
     const ledge: Platform = {
       id: 1,
       x: 100,
@@ -150,8 +150,13 @@ describe("rolling spiked enemy physics & contacts", () => {
       [],
     );
     const expectedDelta =
-      (-rollerConfig.speedPxPerSec * fixedStepSeconds) / (baseRoller.width / 2);
+      ((-rollerConfig.speedPxPerSec * fixedStepSeconds) /
+        (baseRoller.width / 2)) *
+      rollerConfig.spinScale;
     expect(leftRoll.rollAngle).toBeCloseTo(expectedDelta, 6);
+    expect(Math.abs(leftRoll.rollAngle ?? 0)).toBeLessThan(
+      (rollerConfig.speedPxPerSec * fixedStepSeconds) / (baseRoller.width / 2),
+    );
 
     const patrol: Enemy = {
       id: 1,
@@ -267,7 +272,7 @@ describe("EnemyManager + CollisionResolver roller lifecycle", () => {
       );
 
       let culled = false;
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 240; i++) {
         env.loop.emit({ type: "move" });
         env.loop.emit({ type: "spawn" });
         if (!env.getEnemies().some((e) => e.id === firstSpawn?.id)) {

@@ -102,13 +102,14 @@ export const enemyBounds = {
   underneathHitTolerancePx: 10,
 } as const;
 
-/** Tuning for the unstompable rolling spiked wheel enemy in Climb mode. */
+/** Tuning for the unstompable rolling spiky enemy creature in Climb mode. */
 export const rollerConfig = {
   width: 28,
   height: 28,
-  speedPxPerSec: 135,
-  gravityPxPerSecSq: 1100,
-  maxFallSpeedPxPerSec: 460,
+  speedPxPerSec: 85,
+  gravityPxPerSecSq: 720,
+  maxFallSpeedPxPerSec: 300,
+  spinScale: 0.45,
   unlockBlock: 6,
   initialSpawnDelayTicks: 150,
   minSpawnIntervalTicks: 300,

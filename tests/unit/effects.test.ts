@@ -983,15 +983,15 @@ describe("drawBackdrop altitude zones", () => {
 });
 
 describe("drawRollerEnemy", () => {
-  const captureRoller = (rollAngle: number, reducedMotion: boolean) => {
+  const captureRoller = (
+    rollAngle: number,
+    reducedMotion: boolean,
+    vx = 85,
+  ) => {
     const ops: { kind: string; color: number; coords: number[] }[] = [];
     let color = -1;
     const mockG = {
       fillStyle(next: number) {
-        color = next;
-        return mockG;
-      },
-      lineStyle(_w: number, next: number) {
         color = next;
         return mockG;
       },
@@ -1018,10 +1018,6 @@ describe("drawRollerEnemy", () => {
         ops.push({ kind: "rect", color, coords: [x, y, w, h] });
         return mockG;
       },
-      lineBetween(x1: number, y1: number, x2: number, y2: number) {
-        ops.push({ kind: "line", color, coords: [x1, y1, x2, y2] });
-        return mockG;
-      },
     } as unknown as Phaser.GameObjects.Graphics;
     drawRollerEnemy(
       mockG,
@@ -1031,7 +1027,7 @@ describe("drawRollerEnemy", () => {
         y: 200,
         width: 28,
         height: 28,
-        vx: 135,
+        vx,
         vy: 0,
         rollAngle,
         minX: 6,
@@ -1045,17 +1041,77 @@ describe("drawRollerEnemy", () => {
     return ops;
   };
 
-  it("draws 8 radial spikes, rim/body, spokes, and freezes rotation under reducedMotion", () => {
-    const frameA = captureRoller(0, false);
-    const frameB = captureRoller(0.8, false);
-    expect(frameA.filter((o) => o.kind === "tri")).toHaveLength(8);
-    const colors = new Set(frameA.map((o) => o.color));
+  it("draws a spiky armored creature with directional eyes and freezes shell spin under reducedMotion", () => {
+    const frameRight = captureRoller(0, false, 85);
+    const frameSpun = captureRoller(0.8, false, 85);
+    const frameLeft = captureRoller(0, false, -85);
+    expect(frameRight.filter((o) => o.kind === "tri")).toHaveLength(8);
+    const colors = new Set(frameRight.map((o) => o.color));
     expect(colors.has(palette.spikeBase)).toBe(true);
     expect(colors.has(palette.spikeTip)).toBe(true);
     expect(colors.has(palette.rollerRim)).toBe(true);
     expect(colors.has(palette.rollerBody)).toBe(true);
     expect(colors.has(palette.dangerousStripe)).toBe(true);
-    expect(frameB).not.toEqual(frameA);
-    expect(captureRoller(0, true)).toEqual(captureRoller(0.8, true));
+    expect(colors.has(palette.enemyBody)).toBe(true);
+    expect(colors.has(palette.enemyEye)).toBe(true);
+    expect(colors.has(palette.totemHighlight)).toBe(true);
+    // Shell rotates with rollAngle when motion is enabled, and stays frozen under reducedMotion.
+    expect(frameSpun).not.toEqual(frameRight);
+    expect(captureRoller(0, true, 85)).toEqual(captureRoller(0.8, true, 85));
+    // Eyes shift horizontally to look in the rolling direction.
+    const rightEyes = frameRight.filter(
+      (o) => o.kind === "rect" && o.color === palette.totemHighlight,
+    );
+    const leftEyes = frameLeft.filter(
+      (o) => o.kind === "rect" && o.color === palette.totemHighlight,
+    );
+    expect(rightEyes[0]?.coords[0]).toBeGreaterThan(
+      leftEyes[0]?.coords[0] ?? 0,
+    );
+    // Upright face elements (eyes, brows, pupils, mouth, fangs, curved chin) stay inside faceRadius.
+    const cx = 114;
+    const cy = 214;
+    const faceRadius = 14 * 0.72;
+    const faceColors = new Set<number>([
+      palette.enemyEye,
+      palette.totemHighlight,
+      palette.rollerBody,
+    ]);
+    for (const vx of [-85, 0, 85]) {
+      const frame = captureRoller(0, false, vx);
+      const chin = frame.filter(
+        (o) => o.kind === "poly" && o.color === palette.rollerBody,
+      );
+      expect(chin).toHaveLength(1);
+      for (let i = 0; i < (chin[0]?.coords.length ?? 0); i += 2) {
+        const dx = (chin[0]?.coords[i] ?? 0) - cx;
+        const dy = (chin[0]?.coords[i + 1] ?? 0) - cy;
+        expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(faceRadius + 0.01);
+      }
+      for (const o of frame) {
+        if (o.kind !== "rect" || !faceColors.has(o.color)) continue;
+        const [rx = 0, ry = 0, rw = 0, rh = 0] = o.coords;
+        for (const [px, py] of [
+          [rx, ry],
+          [rx + rw, ry],
+          [rx, ry + rh],
+          [rx + rw, ry + rh],
+        ]) {
+          expect(
+            Math.hypot((px ?? 0) - cx, (py ?? 0) - cy),
+          ).toBeLessThanOrEqual(faceRadius + 0.01);
+        }
+      }
+    }
+    // Face geometry remains upright/identical while the spiked shell spins.
+    const faceOnly = (ops: ReturnType<typeof captureRoller>) =>
+      ops.filter(
+        (o) =>
+          o.color === palette.enemyBody ||
+          o.color === palette.rollerBody ||
+          o.color === palette.enemyEye ||
+          o.color === palette.totemHighlight,
+      );
+    expect(faceOnly(frameSpun)).toEqual(faceOnly(frameRight));
   });
 });

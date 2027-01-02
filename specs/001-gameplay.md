@@ -76,7 +76,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 ## Rolling spiked enemy (`roller`)
 
 - **Spawn scope:** Climb mode only, unlocked at block `6` (`initialSpawnDelayTicks: 150`, seeded interval `300–450` ticks, max `1` active). Disabled in Boss Rush and browser-test fixtures, and paused whenever a 100-block Boss Arena wave is active or a full-width Boss Arena deck is visible inside the camera.
-- **Movement:** Spawns just above the visible camera top (`cameraTop - 32 px`) with seeded horizontal direction (`±135 px/s`). Rolls across **Normal**, **Bouncy** (without bouncing upward), and **Dangerous**/spiked platforms (ignoring all dangers), bounces cleanly off solid side tower walls (`[playableMinX, playableMaxX]`), drops under gravity (`1100 px/s²`, max `460 px/s`) off platform edges, passes cleanly through ground patrols, and culls once past `cameraBottom`.
+- **Movement:** Spawns just above the visible camera top (`cameraTop - 32 px`) with seeded horizontal direction (`±85 px/s`). Rolls across **Normal**, **Bouncy** (without bouncing upward), and **Dangerous**/spiked platforms (ignoring all dangers), bounces cleanly off solid side tower walls (`[playableMinX, playableMaxX]`), drops under gravity (`720 px/s²`, max `300 px/s`) off platform edges, spins slowly (`spinScale: 0.45`), passes cleanly through ground patrols, and culls once past `cameraBottom`.
 - **Unstompable contact:** Touching a `roller` from **any side** (top, bottom, or sides) triggers a fatal `"enemy"` hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`). It cannot be stomped or defeated from underneath.
 
 ## Peak-following upward camera
