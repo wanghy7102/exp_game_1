@@ -7,7 +7,7 @@ import { palette } from "./palette";
 export const chainInsetPx = 10;
 
 /** Vertical distance over which each chain fades from solid at the platform to transparent above. */
-export const chainFadeHeightPx = 180;
+export const chainFadeHeightPx = 72;
 
 const chainLinkPitchPx = 20;
 const anchorWidthPx = 12;

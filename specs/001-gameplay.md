@@ -31,6 +31,7 @@ All numeric values below are **Proposed defaults** to be tuned during M1–M2 an
 - Horizontal speed cap: `260 px/s`; air control factor: `0.85`
 - Base camera auto-scroll: removed per owner request; camera is strictly peak-following upward
 - Stomp top-zone tolerance: `10 px` measured against previous-tick player bottom
+- Underneath-hit tolerance (`patrol` only): `10 px` measured against previous-tick player top
 
 ## Platforms
 
@@ -51,7 +52,7 @@ All landable platforms (**Normal** and **Bouncy**) are **one-way from below**: p
 An endless ascending boss-gauntlet mode selectable from the Title screen (`Boss Rush`):
 
 - **Arena & camera:** Starts on one full-width safe **Normal** floor at `startBaselineY` with the camera locked at `top = 0`. There are **no Extra-Life Star pickups** in Boss Rush.
-- **Wave spawning & 4-block ladder:** Each wave spawns the existing 3-stage splitting boss (`bossBig` `9` HP → `3 bossMid` `3` HP → `6 patrol` `1` HP). Clearing a wave awards **`+1` score** and drops a **4-block centered vertical ladder** of Normal platforms leading up to a new full-width arena deck (`5` blocks = `320 px` higher) where the next `bossBig` waits stationary (`vx = 0`) on the right clear of the ladder.
+- **Wave spawning & 4-block ladder:** Each wave spawns the existing 3-stage splitting boss (`bossBig` → `3 bossMid` → `6 patrol` `1` HP). Wave 1 starts at base HP (`bossBig` `9` HP, `bossMid` `3` HP). Each subsequent Boss Rush wave scales HP up slightly: `bossBig` gains `+2` HP per wave (`9 + 2 × (wave - 1)`: `9, 11, 13, ...`), `bossMid` gains `+1` HP every `2` waves (`3 + floor((wave - 1) / 2)`: `3, 3, 4, 4, 5, ...`), and `patrol` minions remain `1` HP. Climb mode 100-block bosses stay fixed at `9` / `3` / `1` HP. Clearing a wave awards **`+1` score** and drops a **4-block centered vertical ladder** of Normal platforms leading up to a new full-width arena deck (`5` blocks = `320 px` higher) where the next `bossBig` waits stationary (`vx = 0`) on the right clear of the ladder.
 - **Arrival & camera transition:** While climbing the ladder, the camera unlocks upward peak-follow up to the new arena height. Landing on the new arena (or stomping its waiting boss) advances the wave counter, smoothly glides the camera to frame the new arena deck, and wakes the boss to charge inward. Jumping height never awards score in Boss Rush.
 
 ### Procedural generator reachability invariant
@@ -68,7 +69,8 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 
 - **Behavior:** Patrol horizontally across host **Normal** platforms (never on **Dangerous** platforms), reversing direction at host platform edges or solid tower walls. Enemies sharing the same deck (`y + height`) cannot pass through each other—colliding enemies separate horizontally within host bounds and bounce apart (including freshly split boss children).
 - **Stomp (defeat enemy + bounce):** If the player overlaps a regular patrol enemy while descending (`vy > 0`) and previous-tick player bottom is at or above `enemy.top + stompTolerance`, the enemy is defeated and the player receives an upward stomp bounce.
-- **Side / bottom contact (fatal):** Any other overlap triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
+- **Underneath hit (defeat regular enemy, keep jump arc):** If the player overlaps a regular `patrol` enemy while ascending (`vy < 0`) and previous-tick player top is at or below `enemy.bottom - underneathHitTolerancePx` (i.e. `prevY >= enemy.y + enemy.height - underneathHitTolerancePx`), the enemy is defeated while the player continues ascending with no bounce or teleport. Multiple `patrol` enemies hit from underneath on the same tick are all defeated. Bosses (`bossBig` and `bossMid`) are **not** hurtable from underneath.
+- **Side / boss-bottom contact (fatal):** Any side hit on a `patrol` enemy, or any non-stomp contact (including underside) with a boss (`bossBig` / `bossMid`), triggers a fatal hit (consuming an extra life to rescue if `extraLives > 0`, otherwise `playerDied`).
 
 ## Peak-following upward camera
 
@@ -97,7 +99,7 @@ The seeded `PlatformGenerator` must guarantee **zero softlocks** on every genera
 - **Simultaneous `moveLeft` + `moveRight`:** Net horizontal intent cancels to `0`.
 - **Landing on Bouncy on same tick as bottom-edge fall check:** Platform landing/launch resolves before the bottom-edge fall-off check if `player.bottom <= cameraBottom` at collision time.
 - **Wall contact during jump or bounce:** Horizontal position clamps cleanly to `[0, viewport.width - player.width]` and horizontal velocity zeroes without interrupting upward climb.
-- **Multiple enemies/spikes overlapped on one tick:** Deterministic evaluation order (stomp check before lethal contact check, or lethal wins if any non-stomped hazard overlaps in the same tick; **Proposed default:** any simultaneous **Dangerous** spike contact overrides a stomp on the same tick).
+- **Multiple enemies/spikes overlapped on one tick:** Deterministic evaluation order (stomp check before underneath-hit check, and lethal wins if any non-stomped hazard overlaps in the same tick; **Proposed default:** any simultaneous **Dangerous** spike contact or lethal contact with another enemy/boss overrides a stomp or underneath hit on the same tick).
 - **Restart:** Resets RNG, entities, camera, score, and clears all held/buffered inputs; holding `W`/`Space` across death must not immediately skip Game Over or auto-jump on restart.
 
 ## Test layers and acceptance
