@@ -25,7 +25,10 @@ import {
   drawMasonryBackdrop,
   drawNormalPlatform,
 } from "../../src/rendering/DrawPrimitives";
-import { drawRollerEnemy } from "../../src/rendering/DrawRoller";
+import {
+  drawRollerEnemy,
+  rollerSpikeTipLengthPx,
+} from "../../src/rendering/DrawRoller";
 import {
   chainFadeHeightPx,
   chainInsetPx,
@@ -1045,7 +1048,21 @@ describe("drawRollerEnemy", () => {
     const frameRight = captureRoller(0, false, 85);
     const frameSpun = captureRoller(0.8, false, 85);
     const frameLeft = captureRoller(0, false, -85);
-    expect(frameRight.filter((o) => o.kind === "tri")).toHaveLength(8);
+    const tris = frameRight.filter((o) => o.kind === "tri");
+    expect(tris).toHaveLength(8);
+    // Verify low-profile flat spike proportions: tip radius = 14 + rollerSpikeTipLengthPx, base wider than height.
+    for (const tri of tris) {
+      const [lx = 0, ly = 0, tx = 0, ty = 0, rx = 0, ry = 0] = tri.coords;
+      expect(Math.hypot(tx - 114, ty - 214)).toBeCloseTo(
+        14 + rollerSpikeTipLengthPx,
+        5,
+      );
+      const baseWidth = Math.hypot(rx - lx, ry - ly);
+      const midX = (lx + rx) / 2;
+      const midY = (ly + ry) / 2;
+      const height = Math.hypot(tx - midX, ty - midY);
+      expect(baseWidth).toBeGreaterThan(height);
+    }
     const colors = new Set(frameRight.map((o) => o.color));
     expect(colors.has(palette.spikeBase)).toBe(true);
     expect(colors.has(palette.spikeTip)).toBe(true);

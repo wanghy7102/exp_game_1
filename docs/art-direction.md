@@ -27,7 +27,7 @@
 - **Bouncy:** Spring cap with upward chevron signifier and brief compression flash on bounce.
 - **Dangerous:** Alternating vertical hazard bars topped with sharp upward triangles (`9 px` protruding visual tips give intentional upward hitbox forgiveness above `platform.y`).
 - **Patrol enemy:** Flat bright crown indicating stompable top, animated alternating feet, directional eyes.
-- **Rolling spiked enemy (`roller`):** Curled-up spiky armored creature with a slowly rotating 8-spike shell (including across the top), 4 rim armor studs, angry furrowed directional eyes with glowing pupils, and a fanged scowl (shell freezes upright under reduced motion).
+- **Rolling spiked enemy (`roller`):** Curled-up spiky armored creature with a slowly rotating 8-spike shell of broad, low-profile spikes (including across the top), 4 rim armor studs, angry furrowed directional eyes with glowing pupils, and a fanged scowl (shell freezes upright under reduced motion).
 - **Player:** Vertical explorer silhouette with eyes tracking velocity and speed lines during fast-fall.
 
 ## Motion limits

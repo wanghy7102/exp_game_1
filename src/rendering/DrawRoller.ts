@@ -5,8 +5,8 @@ import { palette } from "./palette";
 const spikeCount = 8;
 const rimSegments = 12;
 const studCount = 4;
-export const rollerSpikeTipLengthPx = 6;
-const spikeBaseHalfAngleRad = 0.24;
+export const rollerSpikeTipLengthPx = 3;
+const spikeBaseHalfAngleRad = 0.32;
 const faceRadiusRatio = 0.72;
 const studOrbitRatio = 0.84;
 
