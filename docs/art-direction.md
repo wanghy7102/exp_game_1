@@ -14,7 +14,7 @@
   - **Bouncy** pad: `#1f6b4b`, cap `#62f5a9`, chevron `#d8ffe8`
   - **Dangerous** spikes: base `#631f28`, stripes `#ff6b6b`, spikes `#d4dbe3` / tips `#ffe4e4`
   - **Patrol enemy:** body `#e67e36`, shadow `#a14d1c`, flat stompable crown `#ffd166`, eyes `#140d09`
-  - **Rolling spiked enemy (`roller`):** face `#e67e36`, chin shade `#3a1c28`, shell rim `#7d2938`, armor studs `#ff6b6b`, eyes `#140d09` / pupils `#fff3b0`, radial spikes `#d4dbe3` / tips `#ffe4e4`
+  - **Rolling spiked enemy (`roller`):** shares patrol enemy palette (`#e67e36` body, `#a14d1c` shadow, `#140d09` centered eyes) with tiny stubby radial spikes `#d4dbe3` / tips `#ffe4e4`
   - **Player:** body `#72ebd9`, shade `#3ba89a`, tuft/trail `#b7fff4`, dead `#7e8f9e`, eyes `#081321`
   - **Extra-Life Star deck & pickup:** Full-width Normal stone deck (`#8ea9c4` / `#dbe9f7` / `#4f6885`), floating golden 5-point star (`#ffd166` body, `#fff3b0` inner highlight & sparkle, `#c28a1d` drop shadow) with a large 360° dual-ring starburst (`#ffd166`, `#fff3b0`, `#72ebd9`) on pickup
   - **Splitting Bosses:** Horned armored `bossBig` (`#9b3b62` / `#5c1d38` / `#d96b94`, gold horns) and spiked `bossMid` (`#d96b38` / `#873818`, gold crest) with segmented HP bars (`#16263f` bg, `#ff6b6b` fill)
@@ -27,7 +27,7 @@
 - **Bouncy:** Spring cap with upward chevron signifier and brief compression flash on bounce.
 - **Dangerous:** Alternating vertical hazard bars topped with sharp upward triangles (`9 px` protruding visual tips give intentional upward hitbox forgiveness above `platform.y`).
 - **Patrol enemy:** Flat bright crown indicating stompable top, animated alternating feet, directional eyes.
-- **Rolling spiked enemy (`roller`):** Curled-up spiky armored creature with a slowly rotating 8-spike shell of broad, low-profile spikes (including across the top), 4 rim armor studs, angry furrowed directional eyes with glowing pupils, and a fanged scowl (shell freezes upright under reduced motion).
+- **Rolling spiked enemy (`roller`):** Circular patrol-style enemy with dead-center `4×4` eyes and 8 tiny stubby radial spikes rotating slowly around the edge (spikes freeze upright under reduced motion).
 - **Player:** Vertical explorer silhouette with eyes tracking velocity and speed lines during fast-fall.
 
 ## Motion limits

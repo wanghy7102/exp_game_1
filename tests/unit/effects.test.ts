@@ -1044,91 +1044,66 @@ describe("drawRollerEnemy", () => {
     return ops;
   };
 
-  it("draws a spiky armored creature with directional eyes and freezes shell spin under reducedMotion", () => {
+  it("draws a circular patrol-style enemy with centered eyes and 8 tiny stubby spikes frozen under reducedMotion", () => {
+    const cx = 114;
+    const cy = 214;
+    const radius = 14;
     const frameRight = captureRoller(0, false, 85);
     const frameSpun = captureRoller(0.8, false, 85);
     const frameLeft = captureRoller(0, false, -85);
     const tris = frameRight.filter((o) => o.kind === "tri");
+    expect(rollerSpikeTipLengthPx).toBe(2);
     expect(tris).toHaveLength(8);
-    // Verify low-profile flat spike proportions: tip radius = 14 + rollerSpikeTipLengthPx, base wider than height.
-    for (const tri of tris) {
+    // Tiny stubby spikes: tip radius = 14 + 2, wider base than height, non-overlapping adjacent bases.
+    for (let i = 0; i < tris.length; i++) {
+      const tri = tris[i];
+      if (!tri) continue;
       const [lx = 0, ly = 0, tx = 0, ty = 0, rx = 0, ry = 0] = tri.coords;
-      expect(Math.hypot(tx - 114, ty - 214)).toBeCloseTo(
-        14 + rollerSpikeTipLengthPx,
+      expect(Math.hypot(tx - cx, ty - cy)).toBeCloseTo(
+        radius + rollerSpikeTipLengthPx,
         5,
       );
       const baseWidth = Math.hypot(rx - lx, ry - ly);
-      const midX = (lx + rx) / 2;
-      const midY = (ly + ry) / 2;
-      const height = Math.hypot(tx - midX, ty - midY);
+      const height = Math.hypot(tx - (lx + rx) / 2, ty - (ly + ry) / 2);
       expect(baseWidth).toBeGreaterThan(height);
+      const next = tris[(i + 1) % tris.length];
+      if (next) {
+        const [nlx = 0, nly = 0] = next.coords;
+        expect(Math.hypot(nlx - rx, nly - ry)).toBeGreaterThan(0.5);
+      }
     }
     const colors = new Set(frameRight.map((o) => o.color));
-    expect(colors.has(palette.spikeBase)).toBe(true);
-    expect(colors.has(palette.spikeTip)).toBe(true);
-    expect(colors.has(palette.rollerRim)).toBe(true);
-    expect(colors.has(palette.rollerBody)).toBe(true);
-    expect(colors.has(palette.dangerousStripe)).toBe(true);
-    expect(colors.has(palette.enemyBody)).toBe(true);
-    expect(colors.has(palette.enemyEye)).toBe(true);
-    expect(colors.has(palette.totemHighlight)).toBe(true);
-    // Shell rotates with rollAngle when motion is enabled, and stays frozen under reducedMotion.
+    expect(colors).toEqual(
+      new Set([
+        palette.spikeBase,
+        palette.spikeTip,
+        palette.enemyBody,
+        palette.enemyShadow,
+        palette.enemyEye,
+      ]),
+    );
+    // Spikes rotate with rollAngle when motion is enabled, and freeze under reducedMotion.
     expect(frameSpun).not.toEqual(frameRight);
     expect(captureRoller(0, true, 85)).toEqual(captureRoller(0.8, true, 85));
-    // Eyes shift horizontally to look in the rolling direction.
-    const rightEyes = frameRight.filter(
-      (o) => o.kind === "rect" && o.color === palette.totemHighlight,
+    // Eyes stay dead-center symmetrically around (cx, cy) regardless of vx or rollAngle.
+    const eyesOf = (ops: ReturnType<typeof captureRoller>) =>
+      ops.filter((o) => o.kind === "rect" && o.color === palette.enemyEye);
+    const expectedEyes = [
+      { kind: "rect", color: palette.enemyEye, coords: [cx - 6, cy - 2, 4, 4] },
+      { kind: "rect", color: palette.enemyEye, coords: [cx + 2, cy - 2, 4, 4] },
+    ];
+    expect(eyesOf(frameRight)).toEqual(expectedEyes);
+    expect(eyesOf(frameLeft)).toEqual(expectedEyes);
+    expect(eyesOf(frameSpun)).toEqual(expectedEyes);
+    // Curved lower shadow arc stays strictly within body radius.
+    const shadow = frameRight.filter(
+      (o) => o.kind === "poly" && o.color === palette.enemyShadow,
     );
-    const leftEyes = frameLeft.filter(
-      (o) => o.kind === "rect" && o.color === palette.totemHighlight,
-    );
-    expect(rightEyes[0]?.coords[0]).toBeGreaterThan(
-      leftEyes[0]?.coords[0] ?? 0,
-    );
-    // Upright face elements (eyes, brows, pupils, mouth, fangs, curved chin) stay inside faceRadius.
-    const cx = 114;
-    const cy = 214;
-    const faceRadius = 14 * 0.72;
-    const faceColors = new Set<number>([
-      palette.enemyEye,
-      palette.totemHighlight,
-      palette.rollerBody,
-    ]);
-    for (const vx of [-85, 0, 85]) {
-      const frame = captureRoller(0, false, vx);
-      const chin = frame.filter(
-        (o) => o.kind === "poly" && o.color === palette.rollerBody,
-      );
-      expect(chin).toHaveLength(1);
-      for (let i = 0; i < (chin[0]?.coords.length ?? 0); i += 2) {
-        const dx = (chin[0]?.coords[i] ?? 0) - cx;
-        const dy = (chin[0]?.coords[i + 1] ?? 0) - cy;
-        expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(faceRadius + 0.01);
-      }
-      for (const o of frame) {
-        if (o.kind !== "rect" || !faceColors.has(o.color)) continue;
-        const [rx = 0, ry = 0, rw = 0, rh = 0] = o.coords;
-        for (const [px, py] of [
-          [rx, ry],
-          [rx + rw, ry],
-          [rx, ry + rh],
-          [rx + rw, ry + rh],
-        ]) {
-          expect(
-            Math.hypot((px ?? 0) - cx, (py ?? 0) - cy),
-          ).toBeLessThanOrEqual(faceRadius + 0.01);
-        }
-      }
+    expect(shadow).toHaveLength(1);
+    for (let i = 0; i < (shadow[0]?.coords.length ?? 0); i += 2) {
+      const dx = (shadow[0]?.coords[i] ?? 0) - cx;
+      const dy = (shadow[0]?.coords[i + 1] ?? 0) - cy;
+      expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(radius + 0.01);
     }
-    // Face geometry remains upright/identical while the spiked shell spins.
-    const faceOnly = (ops: ReturnType<typeof captureRoller>) =>
-      ops.filter(
-        (o) =>
-          o.color === palette.enemyBody ||
-          o.color === palette.rollerBody ||
-          o.color === palette.enemyEye ||
-          o.color === palette.totemHighlight,
-      );
-    expect(faceOnly(frameSpun)).toEqual(faceOnly(frameRight));
   });
 });
