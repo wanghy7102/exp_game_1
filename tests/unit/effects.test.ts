@@ -4,9 +4,12 @@ import {
   bossBigConfig,
   bossMidConfig,
   cameraConfig,
+  platformDefaults,
+  platformSpikeConfig,
   viewport,
 } from "../../src/config";
 import { drawBossEnemy } from "../../src/rendering/DrawBoss";
+import { drawNormalPlatform } from "../../src/rendering/DrawPrimitives";
 import {
   chainFadeHeightPx,
   chainInsetPx,
@@ -554,5 +557,80 @@ describe("drawBossEnemy HP bar", () => {
     expect(
       countFillRects("bossMid", bossMidConfig.width, bossMidConfig.height, 23),
     ).toBe(1);
+  });
+});
+
+describe("drawNormalPlatform surface spikes", () => {
+  it("renders crimson trim and exact spike triangles only when spikes are present", () => {
+    const createMockGraphics = () => {
+      const colors: number[] = [];
+      const triangles: { yBase: number; yApex: number }[] = [];
+      let active = -1;
+      const mockG = {
+        fillStyle(color: number) {
+          active = color;
+          return mockG;
+        },
+        lineStyle() {
+          return mockG;
+        },
+        lineBetween() {
+          return mockG;
+        },
+        fillRect() {
+          colors.push(active);
+          return mockG;
+        },
+        fillTriangle(_x1: number, y1: number, _x2: number, y2: number) {
+          colors.push(active);
+          triangles.push({ yBase: y1, yApex: y2 });
+          return mockG;
+        },
+      } as unknown as Phaser.GameObjects.Graphics;
+      return { mockG, colors, triangles };
+    };
+
+    const plain = createMockGraphics();
+    drawNormalPlatform(
+      plain.mockG,
+      {
+        id: 1,
+        x: 100,
+        y: 300,
+        width: platformDefaults.normalWidth,
+        height: platformDefaults.height,
+        kind: "normal",
+      },
+      100,
+      300,
+    );
+    expect(plain.colors).not.toContain(palette.spikeBase);
+    expect(plain.colors).not.toContain(palette.spikeTip);
+    expect(plain.colors).not.toContain(palette.dangerousFill);
+    expect(plain.triangles).toHaveLength(0);
+
+    const spiked = createMockGraphics();
+    drawNormalPlatform(
+      spiked.mockG,
+      {
+        id: 2,
+        x: 100,
+        y: 300,
+        width: platformDefaults.normalWidth,
+        height: platformDefaults.height,
+        kind: "normal",
+        spikes: { offsetX: 0, width: platformSpikeConfig.widthPx },
+      },
+      100,
+      300,
+    );
+    expect(spiked.colors).toContain(palette.dangerousFill);
+    expect(spiked.colors).toContain(palette.dangerousStripe);
+    expect(spiked.colors).toContain(palette.spikeBase);
+    expect(spiked.colors).toContain(palette.spikeTip);
+    expect(spiked.triangles).toHaveLength(2);
+    for (const tri of spiked.triangles) {
+      expect(tri.yBase - tri.yApex).toBe(platformSpikeConfig.heightPx);
+    }
   });
 });

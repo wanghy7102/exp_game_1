@@ -13,6 +13,7 @@ import {
   classifyFatalReason,
   findRescuePosition,
   overlaps,
+  overlapsSurfaceSpikes,
 } from "./RescuePosition";
 import { createRng } from "./Rng";
 
@@ -161,11 +162,12 @@ export class CollisionResolver {
     return this.pickups.filter((pickup) => overlapsRect(player, pickup));
   }
 
-  /** Return true if the player overlaps any always-lethal Dangerous platform. */
+  /** Return true if the player overlaps any Dangerous platform or surface spike patch. */
   private hasSpikeOverlap(player: PlayerSnapshot): boolean {
     return this.platforms.some(
       (platform) =>
-        platform.kind === "dangerous" && overlapsRect(player, platform),
+        (platform.kind === "dangerous" && overlapsRect(player, platform)) ||
+        overlapsSurfaceSpikes(player, platform),
     );
   }
 

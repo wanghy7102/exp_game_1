@@ -24,7 +24,7 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 
 Every interactive object must be recognizable by **shape/silhouette and iconography**, never by color alone:
 
-- **Normal platform:** Flat solid ledge with subtle cap bevel.
+- **Normal platform:** Flat solid ledge with subtle cap bevel. When carrying a localized surface spike patch (`24×9 px`), renders a crimson striped trim along the spiked segment topped with crisp silver spike triangles while keeping the stone cap on the safe portion.
 - **Bouncy platform:** Distinct spring coil / upward chevron pad with brief compression/rebound animation on launch.
 - **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.

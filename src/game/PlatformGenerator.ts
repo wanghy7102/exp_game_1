@@ -20,12 +20,12 @@ import {
   type GeneratedBatch,
 } from "./FixtureLayouts";
 import {
+  attachTierHazard,
   createBigBoss,
   createExtraLifePickup,
   createFullWidthFloor,
   createOptionalEnemy,
   createReachableSafePlatform,
-  createTierHazard,
   emitGeneratedBatch,
 } from "./GeneratorEntities";
 import {
@@ -194,7 +194,7 @@ export class PlatformGenerator {
     return { platforms, enemies, pickups: [] };
   }
 
-  /** Optionally add a patrol enemy and clearance-checked hazard to a regular tier. */
+  /** Optionally add an enemy, surface spike patch, or clearance-checked hazard to a tier. */
   private populateRegularTier(
     tierIndex: number,
     safe: Platform,
@@ -215,23 +215,22 @@ export class PlatformGenerator {
       this.recentEnemies.push({ tierIndex, x: safe.x, width: safe.width });
       this.lastEnemyTier = tierIndex;
     }
-    const hazard = createTierHazard(
+    const ctx = {
+      safe,
+      prevSafe: this.prevSafe,
+      prevPrevSafe: this.prevPrevSafe,
+      pads: this.recentBouncy,
+      enemies: this.recentEnemies,
+      tierIndex,
+    };
+    const addedHazard = attachTierHazard(
       this.nextPlatformId,
       enemy !== undefined,
-      {
-        safe,
-        prevSafe: this.prevSafe,
-        prevPrevSafe: this.prevPrevSafe,
-        pads: this.recentBouncy,
-        enemies: this.recentEnemies,
-        tierIndex,
-      },
+      ctx,
+      platforms,
       this.rng,
     );
-    if (hazard) {
-      this.nextPlatformId++;
-      platforms.push(hazard);
-    }
+    if (addedHazard) this.nextPlatformId++;
   }
 
   /** Record safe/bouncy/enemy history and advance vertical tier cursors. */

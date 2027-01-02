@@ -18,6 +18,13 @@ export interface ExtraLifePickup {
   readonly height: number;
 }
 
+export interface PlatformSpike {
+  /** Horizontal offset in pixels from the platform's left edge. */
+  readonly offsetX: number;
+  /** Horizontal width of the spike patch in pixels. */
+  readonly width: number;
+}
+
 export interface Platform {
   readonly id: number;
   readonly x: number;
@@ -25,6 +32,8 @@ export interface Platform {
   readonly width: number;
   readonly height: number;
   readonly kind: PlatformKind;
+  /** Optional localized lethal spike patch resting atop a Normal platform. */
+  readonly spikes?: PlatformSpike;
 }
 
 export interface Enemy {

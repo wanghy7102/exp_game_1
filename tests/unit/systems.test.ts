@@ -7,6 +7,7 @@ import {
   enemyBounds,
   extraLifeBounds,
   platformDefaults,
+  platformSpikeConfig,
   playerBounds,
   startBaselineY,
   viewport,
@@ -1933,5 +1934,171 @@ describe("M2 systems", () => {
     expect(enemies).toHaveLength(0);
     expect(maxRiseAfterHit).toBeLessThan(ledgeY - playerBounds.height);
     expect(landedAbove).toBe(true);
+  });
+
+  it("handles localized surface spikes on Normal platforms for landing, lethality, forgiveness, invulnerability, and rescue", () => {
+    const spikedRight: Platform = {
+      id: 40,
+      x: 100,
+      y: 400,
+      width: platformDefaults.normalWidth,
+      height: platformDefaults.height,
+      kind: "normal",
+      spikes: {
+        offsetX: platformDefaults.normalWidth - platformSpikeConfig.widthPx,
+        width: platformSpikeConfig.widthPx,
+      },
+    };
+    const spikeLeft =
+      spikedRight.x +
+      (spikedRight.spikes?.offsetX ?? 0) +
+      platformSpikeConfig.hitboxInsetPx;
+    const basePlayer: Events["playerMoved"] = {
+      type: "playerMoved",
+      x: 108,
+      y: 400 - playerBounds.height + 2,
+      prevY: 400 - playerBounds.height - 6,
+      vx: 0,
+      vy: 200,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
+    };
+
+    // Landing on the safe stone portion succeeds normally.
+    const safeH = createCollisionHarness();
+    safeH.resolve(basePlayer, [spikedRight], []);
+    expect(safeH.outcomes).toEqual(["land:40"]);
+
+    // Grazing within the 2 px horizontal triangle-tip forgiveness stays safe.
+    const grazeH = createCollisionHarness();
+    grazeH.resolve(
+      { ...basePlayer, x: spikeLeft - playerBounds.width },
+      [spikedRight],
+      [],
+    );
+    expect(grazeH.outcomes).toEqual(["land:40"]);
+
+    // Stepping into the active spike patch triggers spike death.
+    const hitH = createCollisionHarness();
+    hitH.resolve(
+      { ...basePlayer, x: spikeLeft - playerBounds.width + 1 },
+      [spikedRight],
+      [],
+    );
+    expect(hitH.outcomes).toEqual(["died:spike"]);
+
+    // Ascending up through a spiked Normal ledge from below does NOT trigger the spikes.
+    const ascendH = createCollisionHarness();
+    ascendH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 6,
+        y: 400 - platformSpikeConfig.heightPx,
+        prevY: 400 + 8,
+        vy: -320,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(ascendH.outcomes).toEqual([]);
+
+    // Grounded walk-in into the active spike patch triggers spike death.
+    const walkH = createCollisionHarness();
+    walkH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 4,
+        y: 400 - playerBounds.height,
+        prevY: 400 - playerBounds.height,
+        vy: 0,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(walkH.outcomes).toEqual(["died:spike"]);
+
+    // Invulnerable player lands cleanly on the spiked portion.
+    const invulnH = createCollisionHarness();
+    invulnH.resolve(
+      {
+        ...basePlayer,
+        x: spikeLeft - playerBounds.width + 6,
+        invulnerable: true,
+      },
+      [spikedRight],
+      [],
+    );
+    expect(invulnH.outcomes).toEqual(["land:40"]);
+
+    // Right-edge graze on a left-offset spike patch stays safe within hitboxInsetPx.
+    const spikedLeft: Platform = {
+      ...spikedRight,
+      id: 41,
+      spikes: { offsetX: 0, width: platformSpikeConfig.widthPx },
+    };
+    const leftSpikeRightEdge =
+      spikedLeft.x +
+      platformSpikeConfig.widthPx -
+      platformSpikeConfig.hitboxInsetPx;
+    const rightGrazeH = createCollisionHarness();
+    rightGrazeH.resolve(
+      { ...basePlayer, x: leftSpikeRightEdge },
+      [spikedLeft],
+      [],
+    );
+    expect(rightGrazeH.outcomes).toEqual(["land:41"]);
+
+    // Rescue placement avoids right-side and left-side surface spikes completely.
+    const rescueRight = findRescuePosition({
+      playerX: spikedRight.x + spikedRight.width - playerBounds.width,
+      playerFeetY: 360,
+      platforms: [spikedRight],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueRight.x + playerBounds.width).toBeLessThanOrEqual(
+      spikedRight.x + (spikedRight.spikes?.offsetX ?? 0),
+    );
+
+    const rescueLeft = findRescuePosition({
+      playerX: spikedLeft.x,
+      playerFeetY: 360,
+      platforms: [spikedLeft],
+      enemies: [],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueLeft.x).toBeGreaterThanOrEqual(
+      spikedLeft.x + (spikedLeft.spikes?.width ?? 0),
+    );
+
+    // Rescue with a single enemy on a spiked ledge uses safeSpan midpoint (picks right side here).
+    const rescueWithEnemy = findRescuePosition({
+      playerX: 124,
+      playerFeetY: 360,
+      platforms: [spikedLeft],
+      enemies: [
+        {
+          id: 99,
+          x: 135,
+          y: 400 - enemyBounds.height,
+          width: enemyBounds.width,
+          height: enemyBounds.height,
+          vx: 0,
+          minX: 100,
+          maxX: 196,
+          kind: "patrol",
+        },
+      ],
+      cameraTop: 0,
+      cameraBottom: viewport.height,
+    });
+    expect(rescueWithEnemy.x).toBe(196 - playerBounds.width);
   });
 });

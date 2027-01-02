@@ -86,6 +86,13 @@ export const platformDefaults = {
   hazardClearancePx: 56,
 } as const;
 
+/** Shared dimensions and horizontal hitbox forgiveness for spikes on Normal platforms. */
+export const platformSpikeConfig = {
+  widthPx: 24,
+  heightPx: 9,
+  hitboxInsetPx: 2,
+} as const;
+
 /** Shared patrol enemy dimensions, speed, top-stomp, and underneath-hit tolerances. */
 export const enemyBounds = {
   width: 28,
