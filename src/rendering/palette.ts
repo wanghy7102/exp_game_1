@@ -38,6 +38,8 @@ export const palette = {
   bossHighlight: 0xd96b94,
   bossMidBody: 0xd96b38,
   bossMidShadow: 0x873818,
+  rollerBody: 0x3a1c28,
+  rollerRim: 0x7d2938,
   bossHpBg: 0x16263f,
   bossHpFill: 0xff6b6b,
   dangerBand: 0x4d1720,

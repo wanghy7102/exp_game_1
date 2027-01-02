@@ -3,7 +3,7 @@ export type ClimberAction =
 
 export type PlatformKind = "normal" | "bouncy" | "dangerous";
 
-export type EnemyKind = "patrol" | "bossBig" | "bossMid";
+export type EnemyKind = "patrol" | "bossBig" | "bossMid" | "roller";
 
 export type GameMode = "climb" | "bossRush";
 
@@ -51,6 +51,10 @@ export interface Enemy {
   /** Optional Stage-2 `bossMid` HP override used when a `bossBig` splits. */
   readonly splitHp?: number;
   readonly bossTier?: number;
+  /** Vertical speed (px/s) for falling/rolling enemies. */
+  readonly vy?: number;
+  /** Accumulated wheel rotation angle in radians for rolling enemies. */
+  readonly rollAngle?: number;
 }
 
 export interface InputSnapshot {

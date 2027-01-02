@@ -102,6 +102,22 @@ export const enemyBounds = {
   underneathHitTolerancePx: 10,
 } as const;
 
+/** Tuning for the unstompable rolling spiked wheel enemy in Climb mode. */
+export const rollerConfig = {
+  width: 28,
+  height: 28,
+  speedPxPerSec: 135,
+  gravityPxPerSecSq: 1100,
+  maxFallSpeedPxPerSec: 460,
+  unlockBlock: 6,
+  initialSpawnDelayTicks: 150,
+  minSpawnIntervalTicks: 300,
+  maxSpawnIntervalTicks: 450,
+  maxActive: 1,
+  spawnAboveTopPx: 32,
+  spawnEdgeInsetPx: 40,
+} as const;
+
 /** Shared camera peak-follow, spawning, and culling bounds (no auto-scroll). */
 export const cameraConfig = {
   followTopRatio: 0.42,

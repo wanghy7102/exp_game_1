@@ -207,21 +207,24 @@ export class GameRenderer {
       shake.y,
       starTicks,
     );
-    const synced = syncEnemiesWithDrops(this.enemies, this.platforms, (id) =>
-      Math.round(this.effects.platformDropOffset(id)),
-    );
-    drawEnemies(graphics, synced, this.cameraTop, shake.x, shake.y);
-    drawPlayer(
-      graphics,
-      player,
-      this.cameraTop,
-      shake.x,
-      shake.y,
-      this.reducedMotion,
-    );
+    this.drawActors(graphics, player, shake.x, shake.y);
     this.drawParticles(graphics, shake.x, shake.y);
     drawWalls(graphics, this.cameraTop);
     if (this.cameraTop < 0) drawDangerEdge(graphics);
+  }
+
+  /** Draw enemies synced to platform drops and the player silhouette. */
+  private drawActors(
+    graphics: Phaser.GameObjects.Graphics,
+    player: PlayerFrame,
+    sx: number,
+    sy: number,
+  ) {
+    const synced = syncEnemiesWithDrops(this.enemies, this.platforms, (id) =>
+      Math.round(this.effects.platformDropOffset(id)),
+    );
+    drawEnemies(graphics, synced, this.cameraTop, sx, sy, this.reducedMotion);
+    drawPlayer(graphics, player, this.cameraTop, sx, sy, this.reducedMotion);
   }
 
   /** Draw subtle background-toned chains behind both sides of every platform. */

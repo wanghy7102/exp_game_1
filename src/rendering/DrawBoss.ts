@@ -116,6 +116,7 @@ export function syncEnemiesWithDrops(
   getDropOffset: (platformId: number) => number,
 ): Enemy[] {
   return enemies.map((enemy) => {
+    if (enemy.kind === "roller") return enemy;
     const host = platforms.find(
       (p) => p.kind === "normal" && p.y === enemy.y + enemy.height,
     );

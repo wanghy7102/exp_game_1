@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { platformSpikeConfig, viewport, wallWidthPx } from "../config";
 import type { Enemy, Events, Platform } from "../events/types";
 import { drawBossEnemy } from "./DrawBoss";
+import { drawRollerEnemy, rollerSpikeTipLengthPx } from "./DrawRoller";
 import { palette } from "./palette";
 
 export { palette };
@@ -165,25 +166,31 @@ function drawSingleEnemy(
     .fillRect(x + 18 + shift, y + 8, 4, 4);
 }
 
-/** Draw all visible patrolling and boss enemies. */
+/** Return vertical cull padding above/below an enemy sprite based on its silhouette. */
+function enemyTopMargin(kind: Enemy["kind"]): number {
+  if (kind === "bossBig" || kind === "bossMid") return bossTopMarginPx;
+  return kind === "roller" ? rollerSpikeTipLengthPx : patrolTopMarginPx;
+}
+
+/** Draw all visible patrolling, rolling, and boss enemies. */
 export function drawEnemies(
   g: Phaser.GameObjects.Graphics,
   enemies: readonly Enemy[],
   cameraTop: number,
   sx: number,
   sy: number,
+  reducedMotion = false,
 ) {
   for (const enemy of enemies) {
     const x = Math.round(enemy.x) + sx;
     const y = Math.round(enemy.y - cameraTop) + sy;
-    const topMargin =
-      enemy.kind === "bossBig" || enemy.kind === "bossMid"
-        ? bossTopMarginPx
-        : patrolTopMarginPx;
+    const topMargin = enemyTopMargin(enemy.kind);
     if (y + enemy.height < -topMargin || y - topMargin > viewport.height)
       continue;
     if (enemy.kind === "bossBig" || enemy.kind === "bossMid") {
       drawBossEnemy(g, enemy, x, y);
+    } else if (enemy.kind === "roller") {
+      drawRollerEnemy(g, enemy, x, y, reducedMotion);
     } else {
       drawSingleEnemy(g, enemy, x, y);
     }

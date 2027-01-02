@@ -25,6 +25,7 @@ import {
   drawMasonryBackdrop,
   drawNormalPlatform,
 } from "../../src/rendering/DrawPrimitives";
+import { drawRollerEnemy } from "../../src/rendering/DrawRoller";
 import {
   chainFadeHeightPx,
   chainInsetPx,
@@ -978,5 +979,83 @@ describe("drawBackdrop altitude zones", () => {
     expect(spaceColors.has(palette.spaceStar)).toBe(true);
     expect(spaceColors.has(palette.spaceStarWarm)).toBe(true);
     expect(captureDraw(spaceCameraTop, 99, true)).toEqual(space);
+  });
+});
+
+describe("drawRollerEnemy", () => {
+  const captureRoller = (rollAngle: number, reducedMotion: boolean) => {
+    const ops: { kind: string; color: number; coords: number[] }[] = [];
+    let color = -1;
+    const mockG = {
+      fillStyle(next: number) {
+        color = next;
+        return mockG;
+      },
+      lineStyle(_w: number, next: number) {
+        color = next;
+        return mockG;
+      },
+      fillTriangle(
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        x3: number,
+        y3: number,
+      ) {
+        ops.push({ kind: "tri", color, coords: [x1, y1, x2, y2, x3, y3] });
+        return mockG;
+      },
+      fillPoints(points: { x: number; y: number }[]) {
+        ops.push({
+          kind: "poly",
+          color,
+          coords: points.flatMap((p) => [p.x, p.y]),
+        });
+        return mockG;
+      },
+      fillRect(x: number, y: number, w: number, h: number) {
+        ops.push({ kind: "rect", color, coords: [x, y, w, h] });
+        return mockG;
+      },
+      lineBetween(x1: number, y1: number, x2: number, y2: number) {
+        ops.push({ kind: "line", color, coords: [x1, y1, x2, y2] });
+        return mockG;
+      },
+    } as unknown as Phaser.GameObjects.Graphics;
+    drawRollerEnemy(
+      mockG,
+      {
+        id: 1,
+        x: 100,
+        y: 200,
+        width: 28,
+        height: 28,
+        vx: 135,
+        vy: 0,
+        rollAngle,
+        minX: 6,
+        maxX: 474,
+        kind: "roller",
+      },
+      100,
+      200,
+      reducedMotion,
+    );
+    return ops;
+  };
+
+  it("draws 8 radial spikes, rim/body, spokes, and freezes rotation under reducedMotion", () => {
+    const frameA = captureRoller(0, false);
+    const frameB = captureRoller(0.8, false);
+    expect(frameA.filter((o) => o.kind === "tri")).toHaveLength(8);
+    const colors = new Set(frameA.map((o) => o.color));
+    expect(colors.has(palette.spikeBase)).toBe(true);
+    expect(colors.has(palette.spikeTip)).toBe(true);
+    expect(colors.has(palette.rollerRim)).toBe(true);
+    expect(colors.has(palette.rollerBody)).toBe(true);
+    expect(colors.has(palette.dangerousStripe)).toBe(true);
+    expect(frameB).not.toEqual(frameA);
+    expect(captureRoller(0, true)).toEqual(captureRoller(0.8, true));
   });
 });
