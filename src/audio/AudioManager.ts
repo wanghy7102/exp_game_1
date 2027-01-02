@@ -45,14 +45,18 @@ export class AudioManager {
     music.loop = true;
   }
 
-  /** Switch active looping music track, pausing and rewinding the outgoing track. */
-  setMusic(next: PlayableAudio) {
-    if (this.music === next || this.closed) return;
+  /** Switch active looping music track, or rewind and restart the current track when `restart` is true. */
+  setMusic(next: PlayableAudio, restart = false) {
+    if (this.closed) return;
+    if (this.music === next && !restart) return;
+    // Pause before rewinding so WebAudioMusicTrack does not overwrite savedOffsetSec.
     this.music.pause();
     rewindSafely(this.music);
-    next.pause();
+    if (next !== this.music) {
+      next.pause();
+      rewindSafely(next);
+    }
     next.loop = true;
-    rewindSafely(next);
     this.music = next;
     this.sync();
   }
@@ -69,10 +73,12 @@ export class AudioManager {
     this.sync();
   }
 
-  /** Stop transient cues on pause so stale effects never resume. */
+  /** Stop transient cues and rewind music on pause so resuming or restarting starts from 0. */
   pause(value: boolean) {
     this.suspended = value;
     this.sync();
+    // Must rewind after sync() calls music.pause(), or WebAudioMusicTrack re-saves the old offset.
+    if (value) rewindSafely(this.music);
   }
 
   /** Test whether playback is currently permitted. */
@@ -97,7 +103,7 @@ export class AudioManager {
     this.cues.delete(cue);
   }
 
-  /** Keep music position across pauses and ignore stale or aborted play rejections. */
+  /** Start or stop playback while ignoring stale or aborted play rejections. */
   private sync() {
     const token = ++this.musicSyncToken;
     if (this.allowed()) {
