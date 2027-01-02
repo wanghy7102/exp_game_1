@@ -752,13 +752,18 @@ describe("drawBackdrop altitude zones", () => {
       expect(r.h).toBeGreaterThan(0);
     }
 
-    // Exact seam: cameraTop = -1040 + castleFacadeDepthPx stays pure original tower.
+    // Exact seam: cameraTop = -1040 + castleFacadeDepthPx stays pure original tower,
+    // while 1 px higher (-1040 + castleFacadeDepthPx - 1) reveals the lowest quoin pixel at y = 0.
     const pureOriginalColors = new Set(
       captureDraw(-1040 + castleFacadeDepthPx).map((c) => c.color),
     );
     expect(pureOriginalColors).toEqual(
       new Set([palette.background, palette.masonry]),
     );
+    const quoinEntering = captureDraw(-1040 + castleFacadeDepthPx - 1).filter(
+      (c) => c.color === palette.masonry && c.y === -5,
+    );
+    expect(quoinEntering.length).toBe(2);
 
     // cameraTop = -1040 (towerTopScreenY = 0) draws the castle parapet facade without hills yet.
     const facadeColors = new Set(captureDraw(-1040).map((c) => c.color));
@@ -775,14 +780,19 @@ describe("drawBackdrop altitude zones", () => {
     expect(seamHighColors.has(palette.castleBanner)).toBe(true);
     expect(seamHighColors.has(palette.hillNear)).toBe(true);
     for (const brick of seamHigh.filter((c) => c.color === palette.masonry)) {
-      expect(brick.y ?? 0).toBeGreaterThanOrEqual(1);
+      const y = brick.y ?? 0;
+      const bottom = y + (brick.h ?? 0);
+      // Masonry belongs either to the clipped tower shaft (>= 1) or strictly inside the castle crown (<= 1).
+      expect(y >= 1 || bottom <= 1).toBe(true);
     }
 
-    // Castle crown remains drawn just past viewport.height until clearing castleCrownHeightPx.
-    const crownLeaving = new Set(
-      captureDraw(-1040 - viewport.height - 20).map((c) => c.color),
+    // Castle crown remains drawn through towerTopScreenY = viewport.height + castleCrownHeightPx - 1.
+    const crownLastPixel = captureDraw(
+      -1040 - viewport.height - castleCrownHeightPx + 1,
+    ).filter(
+      (c) => c.color === palette.castleBevel && c.y === viewport.height - 1,
     );
-    expect(crownLeaving.has(palette.castleBanner)).toBe(true);
+    expect(crownLastPixel.length).toBe(2);
     const crownGone = new Set(
       captureDraw(-1040 - viewport.height - castleCrownHeightPx).map(
         (c) => c.color,
@@ -791,7 +801,7 @@ describe("drawBackdrop altitude zones", () => {
     expect(crownGone.has(palette.castleBanner)).toBe(false);
   });
 
-  it("draws castle battlements, slits, and pennants that wave only when reducedMotion is off", () => {
+  it("draws castle battlements, slits, and pennants connected seamlessly to the original tower", () => {
     const captureCastle = (animTicks: number, reducedMotion: boolean) => {
       const rects: {
         color: number;
@@ -818,6 +828,9 @@ describe("drawBackdrop altitude zones", () => {
     const frameA = captureCastle(0, false);
     const frameB = captureCastle(12, false);
     const colors = new Set(frameA.map((r) => r.color));
+    expect(colors.has(palette.background)).toBe(true);
+    expect(colors.has(palette.masonry)).toBe(true);
+    expect(colors.has(palette.wallMortar)).toBe(true);
     expect(colors.has(palette.towerRim)).toBe(true);
     expect(colors.has(palette.castleBevel)).toBe(true);
     expect(colors.has(palette.castleSlit)).toBe(true);
@@ -827,6 +840,29 @@ describe("drawBackdrop altitude zones", () => {
     expect(Math.min(...frameA.map((r) => r.y))).toBe(300 - castleCrownHeightPx);
     expect(Math.max(...frameA.map((r) => r.y + r.h))).toBe(
       300 + castleFacadeDepthPx,
+    );
+    // No full-width solid strip or bright towerRim block cuts off below the roofline seam.
+    const innerWidth = viewport.width - 12;
+    for (const r of frameA) {
+      if (r.y + r.h > 300) {
+        expect(r.w).toBeLessThan(innerWidth);
+      }
+      if (r.color === palette.towerRim) {
+        expect(r.y + r.h).toBeLessThanOrEqual(304);
+      }
+    }
+    // Parapet corbels are centered symmetrically between the flanking watchtowers (13 px margins).
+    const corbels = frameA.filter(
+      (r) =>
+        r.color === palette.wallMortar &&
+        r.y === 306 &&
+        r.w === 10 &&
+        r.x >= 62 &&
+        r.x + r.w <= 418,
+    );
+    expect(corbels.length).toBe(17);
+    expect((corbels[0]?.x ?? 0) - 62).toBe(
+      418 - ((corbels[corbels.length - 1]?.x ?? 0) + 10),
     );
     // Keep castle geometry strictly inside the playable tower walls [6, 474] on both wave frames.
     for (const r of [...frameA, ...frameB]) {
