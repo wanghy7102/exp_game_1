@@ -10,7 +10,7 @@ Status: **Approved** (palette, dimensions, and art style details labeled **Propo
 
 ## Render layer order (back to front)
 
-1. Tower background (parallax masonry) and solid left/right tower walls (high-contrast framing so clamping boundaries are unmistakable)
+1. Ascending altitude backdrop (`DrawBackdrop.ts`): original dark tower with parallax masonry (`0..25` blocks), 3-layer rolling pixel-art hills (`25..31` blocks), medium-deep cerulean/royal sky gradient with drifting parallax clouds (`31..131` blocks), and deep cosmic space with nebula ribbons, twinkling stars, and distant moon/ringed planet landmarks (`131+` blocks); solid left/right tower walls frame all zones for unmistakable clamping boundaries
 2. Subtle suspension chains on both sides of all platforms (lighter-than-background slate chains on Normal/Bouncy ledges, dark red chains on Dangerous spike platforms; solid at each platform, fading smoothly upward over `72 px` into the dark tower shaft, moving with platform drop-in and bouncy compression, and fading below the viewport)
 3. Platforms (**Normal**, **Bouncy**, **Dangerous**)
 4. Floating **Extra-Life Star** pickups

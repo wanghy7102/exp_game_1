@@ -14,6 +14,7 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../events/types";
+import { drawBackdrop } from "./DrawBackdrop";
 import { syncEnemiesWithDrops } from "./DrawBoss";
 import { drawPlatformChains } from "./DrawChains";
 import {
@@ -21,7 +22,6 @@ import {
   drawDangerEdge,
   drawDangerousPlatform,
   drawEnemies,
-  drawMasonryBackdrop,
   drawNormalPlatform,
   drawPlayer,
   drawWalls,
@@ -194,10 +194,8 @@ export class GameRenderer {
   ) {
     this.lastPlayerCenterX = player.x + player.width / 2;
     const shake = this.effects.getShakeOffset();
-    const { width, height } = viewport;
     graphics.clear();
-    graphics.fillStyle(palette.background).fillRect(0, 0, width, height);
-    drawMasonryBackdrop(graphics, this.cameraTop);
+    drawBackdrop(graphics, this.cameraTop, this.animTicks, this.reducedMotion);
     this.drawChains(graphics, shake.x, shake.y);
     this.drawPlatforms(graphics, shake.x, shake.y);
     const starTicks = this.reducedMotion ? 0 : this.animTicks;

@@ -7,10 +7,19 @@ import {
   cameraConfig,
   platformDefaults,
   platformSpikeConfig,
+  startBaselineY,
   viewport,
 } from "../../src/config";
+import {
+  backdropZoneAtBlock,
+  drawBackdrop,
+  skyColorAtBlock,
+} from "../../src/rendering/DrawBackdrop";
 import { drawBossEnemy } from "../../src/rendering/DrawBoss";
-import { drawNormalPlatform } from "../../src/rendering/DrawPrimitives";
+import {
+  drawMasonryBackdrop,
+  drawNormalPlatform,
+} from "../../src/rendering/DrawPrimitives";
 import {
   chainFadeHeightPx,
   chainInsetPx,
@@ -658,5 +667,170 @@ describe("drawNormalPlatform surface spikes", () => {
     for (const tri of spiked.triangles) {
       expect(tri.yBase - tri.yApex).toBe(platformSpikeConfig.heightPx);
     }
+  });
+});
+
+describe("drawBackdrop altitude zones", () => {
+  const captureDraw = (
+    cameraTop: number,
+    animTicks = 0,
+    reducedMotion = false,
+  ) => {
+    const calls: {
+      color: number;
+      alpha?: number;
+      x?: number;
+      y?: number;
+      w?: number;
+      h?: number;
+    }[] = [];
+    let activeColor = -1;
+    let activeAlpha: number | undefined;
+    const mockG = {
+      fillStyle(color: number, alpha?: number) {
+        activeColor = color;
+        activeAlpha = alpha;
+        return mockG;
+      },
+      fillRect(x: number, y: number, w: number, h: number) {
+        calls.push({ color: activeColor, alpha: activeAlpha, x, y, w, h });
+        return mockG;
+      },
+    } as unknown as Phaser.GameObjects.Graphics;
+    drawBackdrop(mockG, cameraTop, animTicks, reducedMotion);
+    return calls;
+  };
+
+  it("maps climbing block heights to original (0..25), hills (25..31), sky (31..131), and space (131+)", () => {
+    expect(backdropZoneAtBlock(Number.NaN)).toBe("original");
+    expect(backdropZoneAtBlock(-5)).toBe("original");
+    expect(backdropZoneAtBlock(0)).toBe("original");
+    expect(backdropZoneAtBlock(24.99)).toBe("original");
+    expect(backdropZoneAtBlock(25)).toBe("hills");
+    expect(backdropZoneAtBlock(28)).toBe("hills");
+    expect(backdropZoneAtBlock(30.99)).toBe("hills");
+    expect(backdropZoneAtBlock(31)).toBe("sky");
+    expect(backdropZoneAtBlock(80)).toBe("sky");
+    expect(backdropZoneAtBlock(130.99)).toBe("sky");
+    expect(backdropZoneAtBlock(131)).toBe("space");
+    expect(backdropZoneAtBlock(250)).toBe("space");
+  });
+
+  it("interpolates sky colors smoothly from horizon blue to deep space void", () => {
+    expect(skyColorAtBlock(Number.NaN)).toBe(palette.skyLow);
+    expect(skyColorAtBlock(31)).toBe(palette.skyLow);
+    const midSky = skyColorAtBlock(65);
+    expect(midSky).not.toBe(palette.skyLow);
+    expect(midSky).not.toBe(palette.skyMid);
+    expect(skyColorAtBlock(95)).toBe(palette.skyMid);
+    const upperSky = skyColorAtBlock(110);
+    expect(upperSky).not.toBe(palette.skyMid);
+    expect(upperSky).not.toBe(palette.skyHigh);
+    expect(skyColorAtBlock(125)).toBe(palette.skyHigh);
+    expect(skyColorAtBlock(131)).toBe(palette.spaceBg);
+    expect(skyColorAtBlock(300)).toBe(palette.spaceBg);
+  });
+
+  it("clips masonry bricks cleanly below minScreenY and transitions seamlessly at block 25", () => {
+    const rects: { y: number; h: number }[] = [];
+    const mockG = {
+      fillStyle: () => mockG,
+      fillRect: (_x: number, y: number, _w: number, h: number) => {
+        rects.push({ y, h });
+        return mockG;
+      },
+    } as unknown as Phaser.GameObjects.Graphics;
+    drawMasonryBackdrop(mockG, 0, 200);
+    expect(rects.length).toBeGreaterThan(0);
+    for (const r of rects) {
+      expect(r.y).toBeGreaterThanOrEqual(200);
+      expect(r.h).toBeGreaterThan(0);
+    }
+
+    // Exact seam: cameraTop = -1040 stays on the original tower fast path; -1041 introduces hills + rim.
+    const seamLowColors = new Set(captureDraw(-1040).map((c) => c.color));
+    expect(seamLowColors).toEqual(
+      new Set([palette.background, palette.masonry]),
+    );
+    const seamHigh = captureDraw(-1041);
+    const seamHighColors = new Set(seamHigh.map((c) => c.color));
+    expect(seamHighColors.has(palette.towerRim)).toBe(true);
+    expect(seamHighColors.has(palette.hillNear)).toBe(true);
+    for (const brick of seamHigh.filter((c) => c.color === palette.masonry)) {
+      expect(brick.y ?? 0).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("wraps sky clouds smoothly without jumping and twinkles space stars when reducedMotion is off", () => {
+    const skyCameraTop =
+      startBaselineY - 70 * blockHeightPx - viewport.height / 2;
+    const beforeWrap = captureDraw(skyCameraTop, 1919, false).filter(
+      (c) => c.color === palette.cloudBody,
+    );
+    const afterWrap = captureDraw(skyCameraTop, 1920, false).filter(
+      (c) => c.color === palette.cloudBody,
+    );
+    expect(beforeWrap.length).toBeGreaterThan(0);
+    expect(afterWrap).toHaveLength(beforeWrap.length);
+    for (let i = 0; i < beforeWrap.length; i++) {
+      const dx = (afterWrap[i]?.x ?? 0) - (beforeWrap[i]?.x ?? 0);
+      // Each cloud advances <= 1 px or wraps strictly past viewport.width off-screen.
+      expect(dx >= -viewport.width - 120 && dx <= 1).toBe(true);
+    }
+
+    // Space stars twinkle when reducedMotion is false.
+    const spaceCameraTop =
+      startBaselineY - 160 * blockHeightPx - viewport.height / 2;
+    const starsA = captureDraw(spaceCameraTop, 0, false).filter(
+      (c) => c.color === palette.spaceStar || c.color === palette.spaceStarWarm,
+    );
+    const starsB = captureDraw(spaceCameraTop, 25, false).filter(
+      (c) => c.color === palette.spaceStar || c.color === palette.spaceStarWarm,
+    );
+    expect(starsB.map((s) => s.alpha)).not.toEqual(starsA.map((s) => s.alpha));
+  });
+
+  it("renders exact original tower, rolling hills, sky clouds, and static reduced-motion space", () => {
+    // Original zone (cameraTop = 0): only background + masonry.
+    const original = captureDraw(0);
+    const originalColors = new Set(original.map((c) => c.color));
+    expect(originalColors).toEqual(
+      new Set([palette.background, palette.masonry]),
+    );
+
+    // Hills zone centered near block 27: hills + towerRim + masonry clipped below tower top.
+    const hillsCameraTop =
+      startBaselineY - 27 * blockHeightPx - viewport.height / 2;
+    const hills = captureDraw(hillsCameraTop);
+    const hillsColors = new Set(hills.map((c) => c.color));
+    expect(hillsColors.has(palette.hillFar)).toBe(true);
+    expect(hillsColors.has(palette.hillMid)).toBe(true);
+    expect(hillsColors.has(palette.hillNear)).toBe(true);
+    expect(hillsColors.has(palette.towerRim)).toBe(true);
+    expect(hillsColors.has(palette.masonry)).toBe(true);
+
+    // Sky zone centered near block 70: gradient + clouds, zero masonry or hills.
+    const skyCameraTop =
+      startBaselineY - 70 * blockHeightPx - viewport.height / 2;
+    const sky = captureDraw(skyCameraTop);
+    const skyColors = new Set(sky.map((c) => c.color));
+    expect(skyColors.has(palette.cloudBody)).toBe(true);
+    expect(skyColors.has(palette.cloudHighlight)).toBe(true);
+    expect(skyColors.has(palette.masonry)).toBe(false);
+    expect(skyColors.has(palette.hillNear)).toBe(false);
+
+    // Space zone centered near block 160: space void + nebula + stars, frozen under reducedMotion.
+    const spaceCameraTop =
+      startBaselineY - 160 * blockHeightPx - viewport.height / 2;
+    const space = captureDraw(spaceCameraTop, 10, true);
+    const spaceColors = new Set(space.map((c) => c.color));
+    expect(spaceColors.has(palette.spaceBg)).toBe(true);
+    expect(
+      spaceColors.has(palette.spaceNebulaA) ||
+        spaceColors.has(palette.spaceNebulaB),
+    ).toBe(true);
+    expect(spaceColors.has(palette.spaceStar)).toBe(true);
+    expect(spaceColors.has(palette.spaceStarWarm)).toBe(true);
+    expect(captureDraw(spaceCameraTop, 99, true)).toEqual(space);
   });
 });

@@ -16,21 +16,30 @@ const brickHeightPx = 20;
 
 export type PlayerFrame = Events["renderPlayer"];
 
-/** Draw subtle parallax masonry rectangles for vertical motion readability. */
+/** Draw subtle parallax masonry rectangles, clipped cleanly below `minScreenY`. */
 export function drawMasonryBackdrop(
   graphics: Phaser.GameObjects.Graphics,
   cameraTop: number,
+  minScreenY = 0,
 ) {
   const parallaxOffset = Math.round((-cameraTop * 0.35) % masonrySpacingY);
   graphics.fillStyle(palette.masonry);
+  const bricks = [
+    { x: 28, dy: 0, w: 52 },
+    { x: 204, dy: 32, w: 68 },
+    { x: 368, dy: 12, w: 58 },
+  ];
   for (
     let y = parallaxOffset - masonrySpacingY;
     y < viewport.height + masonrySpacingY;
     y += masonrySpacingY
   ) {
-    graphics.fillRect(28, y, 52, 22);
-    graphics.fillRect(204, y + 32, 68, 22);
-    graphics.fillRect(368, y + 12, 58, 22);
+    for (const brick of bricks) {
+      const by = y + brick.dy;
+      const top = Math.max(by, minScreenY);
+      const height = by + 22 - top;
+      if (height > 0) graphics.fillRect(brick.x, top, brick.w, height);
+    }
   }
 }
 

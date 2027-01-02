@@ -14,7 +14,7 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`) in Climb mode, or `+1` per cleared wave (`bossDefeated`) in Boss Rush.
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
 
-After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderPickups`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) + [DrawPrimitives](../src/rendering/DrawPrimitives.ts) draw the frame. Dispose every subscription on teardown.
+After all ticks, `render` emits snapshots (`renderCamera`, `renderPlatforms`, `renderEnemies`, `renderPickups`, `renderScore`, `renderPlayer`) and [GameRenderer](../src/rendering/GameRenderer.ts) + [DrawBackdrop](../src/rendering/DrawBackdrop.ts) + [DrawPrimitives](../src/rendering/DrawPrimitives.ts) draw the frame. Dispose every subscription on teardown.
 
 [EventLoop](../src/events/EventLoop.ts) drains synchronous FIFO reactions before each phase. On failure it discards both queues and rethrows. State changes are not rolled back. Recreate the session after a fatal error.
 
