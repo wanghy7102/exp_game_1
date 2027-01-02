@@ -39,6 +39,8 @@ export interface Enemy {
   readonly kind: EnemyKind;
   readonly hp?: number;
   readonly maxHp?: number;
+  /** Optional Stage-2 `bossMid` HP override used when a `bossBig` splits. */
+  readonly splitHp?: number;
   readonly bossTier?: number;
 }
 

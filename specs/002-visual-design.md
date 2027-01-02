@@ -29,7 +29,7 @@ Every interactive object must be recognizable by **shape/silhouette and iconogra
 - **Dangerous platform:** Sharp upward spikes and vertical hazard bars along the body.
 - **Patrol enemy:** Distinct body silhouette, directional eyes indicating patrol facing, and a flat readable top surface signifying stompable area.
 - **Extra-Life Star:** Floating golden 5-point star (`28×28 px`) with drop shadow, bright inner highlight, and sparkle accent (gentle vertical bob stopped under reduced motion; triggers a large 360° dual-ring starburst on pickup).
-- **Splitting Bosses (`bossBig` / `bossMid`):** Distinct horned armored Big Boss (`68×56 px`) and spiked Medium Boss (`44×38 px`) with segmented HP bars overhead showing exact remaining hits. Defeating the wave ratchets newly unlocked platforms down in robotic 4-step "ka-chunk" notches with brief notch-lock micro-shake (instant placement under reduced motion).
+- **Splitting Bosses (`bossBig` / `bossMid`):** Distinct horned armored Big Boss (`68×56 px`) and spiked Medium Boss (`44×38 px`) with segmented HP bars overhead showing exact remaining hits (falling back to a bounded continuous proportional fill at very high Boss Rush HP counts so bars never overflow or collapse). Defeating the wave ratchets newly unlocked platforms down in robotic 4-step "ka-chunk" notches with brief notch-lock micro-shake (instant placement under reduced motion).
 - **Post-rescue aura:** Golden rectangular outline around the player (blinking every `4` ticks; steady solid border under reduced motion).
 - **Rising bottom edge:** Subtle bottom hazard/vignette edge line reinforcing the rising fall-off boundary.
 - **Solid tower walls:** Textured/bordered side columns matching exact physics clamping edges (`0` and `viewport.width`).

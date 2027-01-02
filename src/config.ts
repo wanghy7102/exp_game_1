@@ -45,6 +45,13 @@ export const bossMidConfig = {
   minionSpeedPxPerSec: 80,
 } as const;
 
+/** Per-wave boss HP scaling in Boss Rush mode (Wave 1 starts at base HP). */
+export const bossRushHpScaling = {
+  bigHpPerWave: 2,
+  midHpStep: 1,
+  midHpWaveInterval: 2,
+} as const;
+
 /**
  * Randomized directional knockback when stomping a Stage-1 or Stage-2 boss.
  * Angles are measured from vertical (`0` = straight up; `sin` -> X, `cos` -> Y).
