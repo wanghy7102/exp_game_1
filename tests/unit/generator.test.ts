@@ -5,6 +5,7 @@ import {
   extraLifeBounds,
   extraLifeIntervalBlocks,
   platformDefaults,
+  platformSpikeConfig,
   playableMaxX,
   playableMinX,
   startBaselineY,
@@ -29,6 +30,7 @@ import {
   maxHorizontalDeltaPx,
   PlatformGenerator,
 } from "../../src/game/PlatformGenerator";
+import { computeDropLayers } from "../../src/game/GeneratorEntities";
 
 /**
  * Generate platforms, enemies, and pickups for a seed up to the target camera height.
@@ -107,6 +109,7 @@ describe("PlatformGenerator", () => {
     let sawStandardNormal = false;
     let sawLongNormal = false;
     let sawDangerous = false;
+    let sawSurfaceSpikes = false;
     let patrolCount = 0;
     const fullWidth = playableMaxX - playableMinX;
 
@@ -233,6 +236,47 @@ describe("PlatformGenerator", () => {
         }
       }
 
+      const hazardTierSet = new Set(hazards.map((h) => h.y));
+      const surfaceSpikeSpans: Array<{ x: number; width: number; y: number }> =
+        [];
+      for (const p of platforms) {
+        if (!p.spikes) continue;
+        sawSurfaceSpikes = true;
+        expect(p.kind).toBe("normal");
+        const tier = Math.round((startBaselineY - p.y) / blockHeightPx);
+        expect(tier).toBeGreaterThanOrEqual(4);
+        expect(tier % extraLifeIntervalBlocks).not.toBe(0);
+        expect(p.spikes.width).toBe(platformSpikeConfig.widthPx);
+        expect(p.spikes.offsetX).toBeGreaterThanOrEqual(0);
+        expect(p.spikes.offsetX + p.spikes.width).toBeLessThanOrEqual(p.width);
+        expect(
+          p.spikes.offsetX === 0 ||
+            p.spikes.offsetX === p.width - p.spikes.width,
+        ).toBe(true);
+        expect(p.width - p.spikes.width).toBeGreaterThanOrEqual(
+          platformDefaults.normalWidth - platformSpikeConfig.widthPx,
+        );
+        expect(enemyTierSet.has(p.y)).toBe(false);
+        expect(hazardTierSet.has(p.y)).toBe(false);
+        const currIndex = safeIndexByY.get(p.y);
+        const prevPrevSafe =
+          currIndex !== undefined ? safe[currIndex - 2] : undefined;
+        if (prevPrevSafe) {
+          const sx = p.x + p.spikes.offsetX;
+          const ppStart = prevPrevSafe.x - platformDefaults.hazardClearancePx;
+          const ppEnd =
+            prevPrevSafe.x +
+            prevPrevSafe.width +
+            platformDefaults.hazardClearancePx;
+          expect(sx < ppEnd && sx + p.spikes.width > ppStart).toBe(false);
+        }
+        surfaceSpikeSpans.push({
+          x: p.x + p.spikes.offsetX,
+          width: p.spikes.width,
+          y: p.y,
+        });
+      }
+
       const bouncyPads = platforms.filter((p) => p.kind === "bouncy");
       const enemyHosts = patrolEnemies.map((e) => ({
         x: e.minX,
@@ -244,7 +288,11 @@ describe("PlatformGenerator", () => {
       for (const pad of bouncyPads) {
         const minX = pad.x - bouncyColumnMarginPx;
         const maxX = pad.x + pad.width + bouncyColumnMarginPx;
-        for (const obstacle of [...hazards, ...enemyHosts]) {
+        for (const obstacle of [
+          ...hazards,
+          ...enemyHosts,
+          ...surfaceSpikeSpans,
+        ]) {
           const verticalDelta = pad.y - obstacle.y;
           const withinVertical =
             verticalDelta >= blockHeightPx && verticalDelta <= maxClearancePx;
@@ -289,6 +337,7 @@ describe("PlatformGenerator", () => {
     expect(sawStandardNormal).toBe(true);
     expect(sawLongNormal).toBe(true);
     expect(sawDangerous).toBe(true);
+    expect(sawSurfaceSpikes).toBe(true);
     expect(patrolCount).toBeGreaterThan(0);
   });
 
@@ -452,5 +501,15 @@ describe("PlatformGenerator", () => {
     expect(platforms.filter((p) => p.y < secondDeckY).length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("orders drop layers bottom-to-top and groups platforms sharing the same Y", () => {
+    const sample: Platform[] = [
+      { id: 1, x: 100, y: 200, width: 96, height: 14, kind: "normal" },
+      { id: 2, x: 240, y: 328, width: 96, height: 14, kind: "normal" },
+      { id: 3, x: 20, y: 264, width: 96, height: 14, kind: "normal" },
+      { id: 4, x: 300, y: 264, width: 84, height: 14, kind: "dangerous" },
+    ];
+    expect(computeDropLayers(sample)).toEqual([2, 0, 1, 1]);
   });
 });
