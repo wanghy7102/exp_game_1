@@ -45,6 +45,13 @@ export const bossMidConfig = {
   minionSpeedPxPerSec: 80,
 } as const;
 
+/** Per-wave boss HP scaling in Boss Rush mode (Wave 1 starts at base HP). */
+export const bossRushHpScaling = {
+  bigHpPerWave: 2,
+  midHpStep: 1,
+  midHpWaveInterval: 2,
+} as const;
+
 /**
  * Randomized directional knockback when stomping a Stage-1 or Stage-2 boss.
  * Angles are measured from vertical (`0` = straight up; `sin` -> X, `cos` -> Y).
@@ -79,12 +86,20 @@ export const platformDefaults = {
   hazardClearancePx: 56,
 } as const;
 
-/** Shared patrol enemy dimensions, speed, and top-stomp tolerance. */
+/** Shared dimensions and horizontal hitbox forgiveness for spikes on Normal platforms. */
+export const platformSpikeConfig = {
+  widthPx: 24,
+  heightPx: 9,
+  hitboxInsetPx: 2,
+} as const;
+
+/** Shared patrol enemy dimensions, speed, top-stomp, and underneath-hit tolerances. */
 export const enemyBounds = {
   width: 28,
   height: 24,
   speedPxPerSec: 75,
   stompTolerancePx: 10,
+  underneathHitTolerancePx: 10,
 } as const;
 
 /** Shared camera peak-follow, spawning, and culling bounds (no auto-scroll). */
