@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { AudioManager } from "../../src/audio/AudioManager";
 import {
   bossRushLeadMelody,
   bossRushTotalSteps,
@@ -297,7 +298,60 @@ describe("SynthCues & SoundEffects", () => {
     expect(h.bossRushMusic.currentTime).toBe(0);
   });
 
-  it("survives unseekable HTMLAudio currentTime setters during mode switch", () => {
+  it("restarts the song from 0 after pause, game over, and same-mode restart", () => {
+    const h = createAudioHarness(false, 0);
+    h.sfx.activate();
+    h.loop.emit({ type: "restart", seed: 1, mode: "climb" });
+    expect(h.music.play).toHaveBeenCalledTimes(2);
+
+    // Pause mid-song rewinds Climb track to 0 and restarts on resume.
+    h.music.currentTime = 4.5;
+    h.sfx.setPaused(true);
+    expect(h.music.pause).toHaveBeenCalled();
+    expect(h.music.currentTime).toBe(0);
+    h.sfx.setPaused(false);
+    expect(h.music.currentTime).toBe(0);
+    expect(h.music.play).toHaveBeenCalledTimes(3);
+
+    // Pause while muted still rewinds to 0 before unmuting and resuming.
+    h.music.currentTime = 1.9;
+    h.loop.emit({ type: "audioMuteChanged", muted: true });
+    h.sfx.setPaused(true);
+    expect(h.music.currentTime).toBe(0);
+    h.loop.emit({ type: "audioMuteChanged", muted: false });
+    expect(h.music.play).toHaveBeenCalledTimes(3);
+    h.sfx.setPaused(false);
+    expect(h.music.play).toHaveBeenCalledTimes(4);
+
+    // Game over pauses and rewinds; restarting same mode restarts from 0.
+    h.music.currentTime = 6.2;
+    h.loop.emit({ type: "playerDied", reason: "fall" });
+    h.sfx.setPaused(true);
+    expect(h.music.currentTime).toBe(0);
+    h.music.currentTime = 2.0;
+    h.loop.emit({ type: "restart", seed: 2, mode: "climb" });
+    expect(h.music.currentTime).toBe(0);
+    h.sfx.setPaused(false);
+    expect(h.music.currentTime).toBe(0);
+    expect(h.music.play).toHaveBeenCalledTimes(5);
+
+    // Boss Rush behaves identically on pause and same-mode restart.
+    h.loop.emit({ type: "restart", seed: 3, mode: "bossRush" });
+    expect(h.bossRushMusic.play).toHaveBeenCalledTimes(1);
+    h.bossRushMusic.currentTime = 3.8;
+    h.sfx.setPaused(true);
+    expect(h.bossRushMusic.currentTime).toBe(0);
+    h.sfx.setPaused(false);
+    expect(h.bossRushMusic.play).toHaveBeenCalledTimes(2);
+    h.bossRushMusic.currentTime = 5.1;
+    h.loop.emit({ type: "restart", seed: 4, mode: "bossRush" });
+    expect(h.bossRushMusic.currentTime).toBe(0);
+    expect(h.bossRushMusic.play).toHaveBeenCalledTimes(3);
+
+    h.dispose();
+  });
+
+  it("survives unseekable HTMLAudio currentTime setters during mode switch, pause, blur, and standalone cues", () => {
     const throwingTrack = () =>
       ({
         play: vi.fn(async () => {}),
@@ -324,8 +378,8 @@ describe("SynthCues & SoundEffects", () => {
       extraLife: makeMockMedia(),
       rescue: makeMockMedia(),
       bossClear: makeMockMedia(),
-      die: makeMockMedia(),
-      ui: makeMockMedia(),
+      die: throwingTrack(),
+      ui: throwingTrack(),
     };
     const sfx = new SoundEffects({
       music,
@@ -336,10 +390,15 @@ describe("SynthCues & SoundEffects", () => {
     });
     const dispose = sfx.connect(loop);
     sfx.activate();
-    expect(() =>
-      loop.emit({ type: "restart", seed: 1, mode: "bossRush" }),
-    ).not.toThrow();
-    expect(bossRushMusic.play).toHaveBeenCalledTimes(1);
+    expect(() => {
+      loop.emit({ type: "restart", seed: 1, mode: "bossRush" });
+      sfx.setPaused(true);
+      sfx.setPaused(false);
+      loop.emit({ type: "playerDied", reason: "fall" });
+      sfx.playUi();
+      sfx.suspendForBlur();
+    }).not.toThrow();
+    expect(bossRushMusic.play).toHaveBeenCalledTimes(2);
     expect(() => dispose()).not.toThrow();
   });
 });
@@ -628,5 +687,57 @@ describe("WebAudioBank", () => {
     expect(bank.bossRushMusic.paused).toBe(true);
 
     bank.music.dispose?.();
+  });
+
+  it("restarts WebAudio music from offset 0 after pause, setMusic restart, and mode switch", async () => {
+    const { MockAudioContext, contexts } = createMockAudioContextFactory();
+    const bank = createWebAudioBank({
+      sampleRate: 1000,
+      music: { samples: new Float32Array(2000), volume: 0.5 },
+      bossRushMusic: { samples: new Float32Array(2000), volume: 0.6 },
+      cues: { jump: { samples: new Float32Array(100), volume: 0.8 } },
+      createContext: MockAudioContext,
+    });
+    if (!bank.bossRushMusic) throw new Error("Expected bossRushMusic track");
+    const audio = new AudioManager(bank.music);
+    audio.activate();
+    await Promise.resolve();
+    await Promise.resolve();
+    const ctx = contexts[0];
+    if (!ctx) throw new Error("Expected AudioContext");
+    ctx.currentTime = 0.75;
+
+    // Pause -> resume restarts Climb from offset 0.
+    audio.pause(true);
+    expect(bank.music.currentTime).toBe(0);
+    audio.pause(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ctx.sources[1]?.start).toHaveBeenCalledWith(0, 0);
+
+    // Same-track setMusic(restart=true) while playing restarts from offset 0.
+    ctx.currentTime = 1.4;
+    audio.setMusic(bank.music, true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(bank.music.currentTime).toBe(0);
+    expect(ctx.sources[2]?.start).toHaveBeenCalledWith(0, 0);
+
+    // Switching Climb -> Boss Rush -> Climb starts each track from offset 0.
+    ctx.currentTime = 2.0;
+    audio.setMusic(bank.bossRushMusic, true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(bank.music.currentTime).toBe(0);
+    expect(ctx.sources[3]?.start).toHaveBeenCalledWith(0, 0);
+
+    ctx.currentTime = 2.9;
+    audio.setMusic(bank.music, true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(bank.bossRushMusic.currentTime).toBe(0);
+    expect(ctx.sources[4]?.start).toHaveBeenCalledWith(0, 0);
+
+    audio.dispose();
   });
 });

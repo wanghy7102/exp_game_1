@@ -1,12 +1,12 @@
 import type Phaser from "phaser";
-import { viewport, wallWidthPx } from "../config";
+import { platformSpikeConfig, viewport, wallWidthPx } from "../config";
 import type { Enemy, Events, Platform } from "../events/types";
 import { drawBossEnemy } from "./DrawBoss";
 import { palette } from "./palette";
 
 export { palette };
 
-export const spikeHeightPx = 9;
+export const spikeHeightPx = platformSpikeConfig.heightPx;
 const bossTopMarginPx = 20;
 const patrolTopMarginPx = 4;
 const invulnerabilityBlinkTicks = 4;
@@ -16,25 +16,60 @@ const brickHeightPx = 20;
 
 export type PlayerFrame = Events["renderPlayer"];
 
-/** Draw subtle parallax masonry rectangles for vertical motion readability. */
+/** Draw subtle parallax masonry rectangles, clipped cleanly below `minScreenY`. */
 export function drawMasonryBackdrop(
   graphics: Phaser.GameObjects.Graphics,
   cameraTop: number,
+  minScreenY = 0,
 ) {
   const parallaxOffset = Math.round((-cameraTop * 0.35) % masonrySpacingY);
   graphics.fillStyle(palette.masonry);
+  const bricks = [
+    { x: 28, dy: 0, w: 52 },
+    { x: 204, dy: 32, w: 68 },
+    { x: 368, dy: 12, w: 58 },
+  ];
   for (
     let y = parallaxOffset - masonrySpacingY;
     y < viewport.height + masonrySpacingY;
     y += masonrySpacingY
   ) {
-    graphics.fillRect(28, y, 52, 22);
-    graphics.fillRect(204, y + 32, 68, 22);
-    graphics.fillRect(368, y + 12, 58, 22);
+    for (const brick of bricks) {
+      const by = y + brick.dy;
+      const top = Math.max(by, minScreenY);
+      const height = by + 22 - top;
+      if (height > 0) graphics.fillRect(brick.x, top, brick.w, height);
+    }
   }
 }
 
-/** Draw a beveled Normal stone ledge with subtle brick joint seams. */
+/** Draw a row of upward hazard spikes spanning `width` px starting at `(startX, y)`. */
+function drawSpikesRow(
+  g: Phaser.GameObjects.Graphics,
+  startX: number,
+  y: number,
+  width: number,
+) {
+  for (let offset = 0; offset + spikeWidthPx <= width; offset += spikeWidthPx) {
+    const left = startX + offset;
+    g.fillStyle(palette.spikeBase).fillTriangle(
+      left,
+      y,
+      left + spikeWidthPx / 2,
+      y - spikeHeightPx,
+      left + spikeWidthPx,
+      y,
+    );
+    g.fillStyle(palette.spikeTip).fillRect(
+      left + spikeWidthPx / 2 - 1,
+      y - spikeHeightPx,
+      2,
+      3,
+    );
+  }
+}
+
+/** Draw a beveled Normal stone ledge with optional localized surface spikes. */
 export function drawNormalPlatform(
   g: Phaser.GameObjects.Graphics,
   p: Platform,
@@ -48,6 +83,15 @@ export function drawNormalPlatform(
   for (let offset = 24; offset < p.width; offset += 24) {
     g.lineBetween(x + offset, y + 4, x + offset, y + p.height);
   }
+  if (!p.spikes) return;
+  const sx = x + p.spikes.offsetX;
+  const sw = p.spikes.width;
+  g.fillStyle(palette.dangerousFill).fillRect(sx, y, sw, 4);
+  g.fillStyle(palette.dangerousStripe);
+  for (let offset = 0; offset + 4 <= sw; offset += 8) {
+    g.fillRect(sx + offset, y, 4, 4);
+  }
+  drawSpikesRow(g, sx, y, sw);
 }
 
 /** Draw a Bouncy pad with spring coils, bright cap, and rebound compression. */
@@ -84,27 +128,7 @@ export function drawDangerousPlatform(
   for (let offset = 0; offset + 8 <= p.width; offset += 16) {
     g.fillRect(x + offset, y, 8, p.height);
   }
-  for (
-    let offset = 0;
-    offset + spikeWidthPx <= p.width;
-    offset += spikeWidthPx
-  ) {
-    const left = x + offset;
-    g.fillStyle(palette.spikeBase).fillTriangle(
-      left,
-      y,
-      left + spikeWidthPx / 2,
-      y - spikeHeightPx,
-      left + spikeWidthPx,
-      y,
-    );
-    g.fillStyle(palette.spikeTip).fillRect(
-      left + spikeWidthPx / 2 - 1,
-      y - spikeHeightPx,
-      2,
-      3,
-    );
-  }
+  drawSpikesRow(g, x, y, p.width);
 }
 
 /** Draw one patrolling enemy with gold crown and stride animation. */

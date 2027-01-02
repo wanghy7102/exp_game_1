@@ -1,4 +1,25 @@
+import { enemyBounds } from "../config";
 import type { Enemy } from "../events/types";
+
+export type EnemyContactKind = "stomp" | "underneath" | "hurt";
+
+/** Classify an overlapping player-enemy contact as top stomp, safe underneath hit, or hurt. */
+export function classifyEnemyContact(
+  vy: number,
+  prevY: number,
+  prevBottom: number,
+  enemy: Enemy,
+): EnemyContactKind {
+  if (vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx) {
+    return "stomp";
+  }
+  const underThreshold =
+    enemy.y + enemy.height - enemyBounds.underneathHitTolerancePx;
+  if (enemy.kind === "patrol" && vy < 0 && prevY >= underThreshold) {
+    return "underneath";
+  }
+  return "hurt";
+}
 
 interface MutableEnemy {
   readonly id: number;
