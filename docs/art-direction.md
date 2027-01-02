@@ -4,7 +4,7 @@
 
 - **Resolution:** `480×640` portrait logical canvas scaled with `Phaser.Scale.FIT` (`pixelArt: true`).
 - **Palette (high figure-ground contrast on dark slate interior):**
-  - Tower background (`0..25` blocks): `#0e192b` with subtle parallax masonry `#132238`; castle roofline shares the `#0e192b` / `#132238` stone body with `#16263f` mortar corbels/quoins, `#243b5e` rim, `#375682` bevel, `#08111f` arrow slits, and `#7a293c` turret pennants
+  - Tower background (`0..25` blocks): `#0e192b` with subtle world-locked masonry `#132238`; castle roofline shares the `#0e192b` / `#132238` stone body with `#16263f` mortar corbels/quoins, `#243b5e` rim, `#375682` bevel, `#08111f` arrow slits, and `#7a293c` turret pennants
   - Hills zone (`25..31` blocks): far ridge `#1b4d5c`, mid ridge `#1d5c46`, near ridge `#154034`
   - Sky zone (`31..131` blocks): horizon `#265d8c` → mid `#1b4678` → upper `#0d2047`, clouds `#376fa0` / highlight `#4b85b5`
   - Space zone (`131+` blocks): void `#050712`, nebula `#171133` / `#10243d`, stars `#dbe9f7` / `#fff3b0`, ringed planet `#394b7a` / `#7a8ec2`, moon `#c9d7eb`

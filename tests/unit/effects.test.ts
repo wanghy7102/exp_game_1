@@ -736,7 +736,7 @@ describe("drawBackdrop altitude zones", () => {
     expect(skyColorAtBlock(300)).toBe(palette.spaceBg);
   });
 
-  it("clips masonry bricks cleanly below minScreenY and transitions seamlessly at block 25", () => {
+  it("omits whole masonry bricks above minWorldY and transitions seamlessly at block 25", () => {
     const rects: { y: number; h: number }[] = [];
     const mockG = {
       fillStyle: () => mockG,
@@ -749,7 +749,7 @@ describe("drawBackdrop altitude zones", () => {
     expect(rects.length).toBeGreaterThan(0);
     for (const r of rects) {
       expect(r.y).toBeGreaterThanOrEqual(200);
-      expect(r.h).toBeGreaterThan(0);
+      expect(r.h).toBe(22);
     }
 
     // Exact seam: cameraTop = -1040 + castleFacadeDepthPx stays pure original tower,
@@ -772,7 +772,7 @@ describe("drawBackdrop altitude zones", () => {
     expect(facadeColors.has(palette.castleSlit)).toBe(true);
     expect(facadeColors.has(palette.hillNear)).toBe(false);
 
-    // cameraTop = -1041 (towerTopScreenY = 1) reveals hills + castle battlements + clipped masonry.
+    // cameraTop = -1041 (towerTopScreenY = 1) reveals hills + castle battlements + intact masonry.
     const seamHigh = captureDraw(-1041);
     const seamHighColors = new Set(seamHigh.map((c) => c.color));
     expect(seamHighColors.has(palette.towerRim)).toBe(true);
@@ -782,7 +782,7 @@ describe("drawBackdrop altitude zones", () => {
     for (const brick of seamHigh.filter((c) => c.color === palette.masonry)) {
       const y = brick.y ?? 0;
       const bottom = y + (brick.h ?? 0);
-      // Masonry belongs either to the clipped tower shaft (>= 1) or strictly inside the castle crown (<= 1).
+      // Masonry belongs either to the tower shaft below the castle facade (>= 1) or inside the crown (<= 1).
       expect(y >= 1 || bottom <= 1).toBe(true);
     }
 
@@ -799,6 +799,40 @@ describe("drawBackdrop altitude zones", () => {
       ),
     );
     expect(crownGone.has(palette.castleBanner)).toBe(false);
+  });
+
+  it("locks tower masonry bricks to the castle wall so climbing never slices or eats them", () => {
+    const shaftBricksAt = (cameraTop: number) =>
+      captureDraw(cameraTop).filter(
+        (c) => c.color === palette.masonry && (c.w ?? 0) >= 52,
+      );
+    const lowCameraTop = -1100;
+    const highCameraTop = -1260;
+    const lowTopY = -1040 - lowCameraTop;
+    const highTopY = -1040 - highCameraTop;
+    const lowBricks = shaftBricksAt(lowCameraTop);
+    const highBricks = shaftBricksAt(highCameraTop);
+    expect(lowBricks.length).toBeGreaterThan(0);
+    expect(highBricks.length).toBeGreaterThan(0);
+    for (const b of [...lowBricks, ...highBricks]) {
+      expect(b.h).toBe(22);
+    }
+    for (const b of lowBricks) {
+      expect(b.y).toBeGreaterThan(lowTopY + castleFacadeDepthPx);
+    }
+    for (const b of highBricks) {
+      expect(b.y).toBeGreaterThan(highTopY + castleFacadeDepthPx);
+    }
+    // Every brick visible in both frames keeps the exact same offset relative to the castle roofline.
+    const lowOffsets = new Map(
+      lowBricks.map((b) => [`${b.x ?? 0}:${(b.y ?? 0) - lowTopY}`, b]),
+    );
+    let sharedCount = 0;
+    for (const b of highBricks) {
+      const key = `${b.x ?? 0}:${(b.y ?? 0) - highTopY}`;
+      if (lowOffsets.has(key)) sharedCount++;
+    }
+    expect(sharedCount).toBe(highBricks.length);
   });
 
   it("draws castle battlements, slits, and pennants connected seamlessly to the original tower", () => {

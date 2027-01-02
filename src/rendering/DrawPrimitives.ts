@@ -12,33 +12,32 @@ const patrolTopMarginPx = 4;
 const invulnerabilityBlinkTicks = 4;
 const spikeWidthPx = 12;
 const masonrySpacingY = 96;
+const masonryBrickHeightPx = 22;
 const brickHeightPx = 20;
 
 export type PlayerFrame = Events["renderPlayer"];
 
-/** Draw subtle parallax masonry rectangles, clipped cleanly below `minScreenY`. */
+/** Draw world-locked stone masonry bricks (`1.0x` scroll), omitting whole bricks above `minWorldY`. */
 export function drawMasonryBackdrop(
   graphics: Phaser.GameObjects.Graphics,
   cameraTop: number,
-  minScreenY = 0,
+  minWorldY = Number.NEGATIVE_INFINITY,
 ) {
-  const parallaxOffset = Math.round((-cameraTop * 0.35) % masonrySpacingY);
+  const firstRow = Math.floor((cameraTop - masonrySpacingY) / masonrySpacingY);
+  const lastRow = Math.ceil((cameraTop + viewport.height) / masonrySpacingY);
   graphics.fillStyle(palette.masonry);
   const bricks = [
     { x: 28, dy: 0, w: 52 },
     { x: 204, dy: 32, w: 68 },
     { x: 368, dy: 12, w: 58 },
   ];
-  for (
-    let y = parallaxOffset - masonrySpacingY;
-    y < viewport.height + masonrySpacingY;
-    y += masonrySpacingY
-  ) {
+  for (let row = firstRow; row <= lastRow; row++) {
     for (const brick of bricks) {
-      const by = y + brick.dy;
-      const top = Math.max(by, minScreenY);
-      const height = by + 22 - top;
-      if (height > 0) graphics.fillRect(brick.x, top, brick.w, height);
+      const worldY = row * masonrySpacingY + brick.dy;
+      if (worldY < minWorldY) continue;
+      const by = Math.round(worldY - cameraTop);
+      if (by + masonryBrickHeightPx <= 0 || by >= viewport.height) continue;
+      graphics.fillRect(brick.x, by, brick.w, masonryBrickHeightPx);
     }
   }
 }

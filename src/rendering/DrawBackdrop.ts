@@ -28,6 +28,7 @@ const spaceFadeEndBlock = 132;
 const cloudFadeEndBlock = 124;
 const cloudCellPx = 220;
 const spaceCellPx = 320;
+const masonryClearancePx = 8;
 
 /** Return the active altitude backdrop zone for a world block height. */
 export function backdropZoneAtBlock(block: number): BackdropZone {
@@ -243,6 +244,22 @@ function drawSpaceLayer(
   }
 }
 
+/** Fill the dark tower shaft below `startY` with world-locked masonry clear of the castle facade. */
+function drawTowerShaft(
+  g: Phaser.GameObjects.Graphics,
+  cameraTop: number,
+  startY: number,
+  masonryMinWorldY: number,
+) {
+  g.fillStyle(palette.background).fillRect(
+    0,
+    startY,
+    viewport.width,
+    viewport.height - startY,
+  );
+  drawMasonryBackdrop(g, cameraTop, masonryMinWorldY);
+}
+
 /**
  * Draw the ascending altitude background:
  * Original dark tower (`0..25` blocks) -> Hills (`25..31`) -> Sky (`31..131`) -> Space (`131+`).
@@ -256,14 +273,10 @@ export function drawBackdrop(
   const hillsBottomWorldY =
     startBaselineY - backdropZones.hillsStartBlock * blockHeightPx;
   const towerTopScreenY = Math.round(hillsBottomWorldY - cameraTop);
+  const masonryMinWorldY =
+    hillsBottomWorldY + castleFacadeDepthPx + masonryClearancePx;
   if (towerTopScreenY <= -castleFacadeDepthPx) {
-    g.fillStyle(palette.background).fillRect(
-      0,
-      0,
-      viewport.width,
-      viewport.height,
-    );
-    drawMasonryBackdrop(g, cameraTop);
+    drawTowerShaft(g, cameraTop, 0, masonryMinWorldY);
     return;
   }
   if (towerTopScreenY > 0) {
@@ -274,14 +287,12 @@ export function drawBackdrop(
     drawHillsBand(g, towerTopScreenY, skyBottom);
   }
   if (towerTopScreenY < viewport.height) {
-    const towerStart = Math.max(0, towerTopScreenY);
-    g.fillStyle(palette.background).fillRect(
-      0,
-      towerStart,
-      viewport.width,
-      viewport.height - towerStart,
+    drawTowerShaft(
+      g,
+      cameraTop,
+      Math.max(0, towerTopScreenY),
+      masonryMinWorldY,
     );
-    drawMasonryBackdrop(g, cameraTop, towerStart);
   }
   if (towerTopScreenY < viewport.height + castleCrownHeightPx) {
     drawCastleTop(g, towerTopScreenY, animTicks, reducedMotion);
