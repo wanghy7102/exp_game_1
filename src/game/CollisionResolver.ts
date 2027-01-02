@@ -1,4 +1,4 @@
-import { enemyBounds, platformDefaults, viewport } from "../config";
+import { platformDefaults, viewport } from "../config";
 import { combineUnsubscribes, type EventLoop } from "../events/EventLoop";
 import type {
   DeathReason,
@@ -7,6 +7,7 @@ import type {
   ExtraLifePickup,
   Platform,
 } from "../events/types";
+import { classifyEnemyContact } from "../utils/enemyCollisions";
 import { bossBounceSeedSalt, pickBossBounceVelocity } from "./BossBounce";
 import {
   classifyFatalReason,
@@ -29,6 +30,7 @@ interface CollisionOutcome {
   readonly deathReason?: DeathReason;
   readonly rescued?: RescueOutcome;
   readonly stompedEnemy?: Enemy;
+  readonly underneathEnemies: readonly Enemy[];
   readonly fastFalling: boolean;
   readonly landed?: Platform;
   readonly impactVy: number;
@@ -36,13 +38,22 @@ interface CollisionOutcome {
 
 const emptyOutcome: CollisionOutcome = {
   collectedPickups: [],
+  underneathEnemies: [],
   fastFalling: false,
   impactVy: 0,
 };
 
+/** Return true if two axis-aligned rectangular entities overlap. */
+function overlapsRect(
+  a: PlayerSnapshot,
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return overlaps(a.x, a.y, a.width, a.height, b.x, b.y, b.width, b.height);
+}
+
 /**
  * Evaluate candidate pickup, hazard, enemy, platform, and camera fall-off contacts centrally.
- * Priority: collect pickups -> rescue (if lives > 0) / die -> stomp -> bouncy/normal landing.
+ * Priority: collect pickups -> rescue (if lives > 0) / die -> stomp -> underneath -> bouncy/normal.
  * While invulnerable, spike and non-stomped enemy hurts are ignored while landings/stomps work.
  */
 export class CollisionResolver {
@@ -101,7 +112,8 @@ export class CollisionResolver {
     }
     const collectedPickups = this.findCollectedPickups(player);
     const spikeHit = !player.invulnerable && this.hasSpikeOverlap(player);
-    const { enemyHit, stompedEnemy } = this.checkEnemies(player);
+    const { enemyHit, stompedEnemy, underneathEnemies } =
+      this.checkEnemies(player);
     const landed = this.findLandingPlatform(player);
     // Landing snaps feet onto the platform top before the bottom-edge fall check runs.
     const effectiveBottom = landed ? landed.y : player.y + player.height;
@@ -120,6 +132,7 @@ export class CollisionResolver {
       deathReason: rescued ? undefined : fatalReason,
       rescued,
       stompedEnemy,
+      underneathEnemies,
       fastFalling: player.fastFalling,
       landed,
       impactVy: player.vy,
@@ -145,71 +158,45 @@ export class CollisionResolver {
 
   /** Return all Extra-Life Totem pickups overlapping the player hitbox. */
   private findCollectedPickups(player: PlayerSnapshot): ExtraLifePickup[] {
-    return this.pickups.filter((pickup) =>
-      overlaps(
-        player.x,
-        player.y,
-        player.width,
-        player.height,
-        pickup.x,
-        pickup.y,
-        pickup.width,
-        pickup.height,
-      ),
-    );
+    return this.pickups.filter((pickup) => overlapsRect(player, pickup));
   }
 
   /** Return true if the player overlaps any always-lethal Dangerous platform. */
   private hasSpikeOverlap(player: PlayerSnapshot): boolean {
     return this.platforms.some(
       (platform) =>
-        platform.kind === "dangerous" &&
-        overlaps(
-          player.x,
-          player.y,
-          player.width,
-          player.height,
-          platform.x,
-          platform.y,
-          platform.width,
-          platform.height,
-        ),
+        platform.kind === "dangerous" && overlapsRect(player, platform),
     );
   }
 
-  /** Classify enemy contacts into descending stomps versus fatal side/bottom hits. */
+  /** Classify enemy contacts into top stomps, safe underneath hits, and fatal hits. */
   private checkEnemies(player: PlayerSnapshot): {
     enemyHit: boolean;
     stompedEnemy?: Enemy;
+    underneathEnemies: Enemy[];
   } {
     const prevBottom = player.prevY + player.height;
     let enemyHit = false;
     let stompedEnemy: Enemy | undefined;
+    const underneathEnemies: Enemy[] = [];
 
     for (const enemy of this.enemies) {
-      if (
-        !overlaps(
-          player.x,
-          player.y,
-          player.width,
-          player.height,
-          enemy.x,
-          enemy.y,
-          enemy.width,
-          enemy.height,
-        )
-      ) {
-        continue;
-      }
-      const isTopStomp =
-        player.vy > 0 && prevBottom <= enemy.y + enemyBounds.stompTolerancePx;
-      if (isTopStomp) {
+      if (!overlapsRect(player, enemy)) continue;
+      const contact = classifyEnemyContact(
+        player.vy,
+        player.prevY,
+        prevBottom,
+        enemy,
+      );
+      if (contact === "stomp") {
         if (!stompedEnemy || enemy.y < stompedEnemy.y) stompedEnemy = enemy;
+      } else if (contact === "underneath") {
+        underneathEnemies.push(enemy);
       } else {
         enemyHit = true;
       }
     }
-    return { enemyHit, stompedEnemy };
+    return { enemyHit, stompedEnemy, underneathEnemies };
   }
 
   /** Select the highest safe one-way platform intersected while descending. */
@@ -236,39 +223,55 @@ export class CollisionResolver {
 
   /** Emit deterministic fact events in strict priority order. */
   private emitOutcomes(loop: EventLoop<Events>) {
-    const { collectedPickups, rescued, deathReason, stompedEnemy, landed } =
-      this.pending;
+    const out = this.pending;
     let lives = this.player?.extraLives ?? 0;
-    for (const pickup of collectedPickups) {
+    for (const p of out.collectedPickups) {
       lives++;
       loop.emit({
         type: "extraLifeCollected",
-        pickupId: pickup.id,
-        x: pickup.x,
-        y: pickup.y,
+        pickupId: p.id,
+        x: p.x,
+        y: p.y,
         lives,
       });
     }
-    if (rescued) {
-      loop.emit({ type: "playerRescued", ...rescued });
-      return;
-    }
-    if (deathReason) {
-      loop.emit({ type: "playerDied", reason: deathReason });
-      return;
-    }
-    if (stompedEnemy) {
+    if (out.rescued)
+      return loop.emit({ type: "playerRescued", ...out.rescued });
+    if (out.deathReason)
+      return loop.emit({ type: "playerDied", reason: out.deathReason });
+    if (out.stompedEnemy) return this.emitStomp(loop, out.stompedEnemy);
+    if (out.underneathEnemies.length > 0)
+      return this.emitUnderneathHits(loop, out.underneathEnemies);
+    if (out.landed) this.emitLanding(loop, out.landed);
+  }
+
+  /** Emit a top-stomp event with optional boss knockback velocity. */
+  private emitStomp(loop: EventLoop<Events>, enemy: Enemy) {
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: enemy.id,
+      enemyTop: enemy.y,
+      enemyKind: enemy.kind,
+      fastFalling: this.pending.fastFalling,
+      ...pickBossBounceVelocity(enemy.kind, this.rng),
+    });
+  }
+
+  /** Emit non-bouncing underneath-hit defeat events for each hit patrol enemy. */
+  private emitUnderneathHits(
+    loop: EventLoop<Events>,
+    enemies: readonly Enemy[],
+  ) {
+    for (const enemy of enemies) {
       loop.emit({
         type: "enemyStomped",
-        enemyId: stompedEnemy.id,
-        enemyTop: stompedEnemy.y,
-        enemyKind: stompedEnemy.kind,
-        fastFalling: this.pending.fastFalling,
-        ...pickBossBounceVelocity(stompedEnemy.kind, this.rng),
+        enemyId: enemy.id,
+        enemyTop: enemy.y,
+        enemyKind: enemy.kind,
+        fastFalling: false,
+        fromBelow: true,
       });
-      return;
     }
-    if (landed) this.emitLanding(loop, landed);
   }
 
   /** Emit the bouncy launch or normal landing fact event. */

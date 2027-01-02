@@ -10,7 +10,7 @@ Start at [GameScene](../src/scenes/GameScene.ts). The scene owns wiring, accessi
 - [EnemyManager](../src/entities/EnemyManager.ts) owns active patrol and splitting boss enemies (`bossBig` → 3 `bossMid` → 6 `patrol`), reverses them at host bounds, keeps enemies on shared decks from passing through each other, emits `bossDefeated`, and emits `enemiesSnapshot`.
 - [PickupManager](../src/entities/PickupManager.ts) owns active Extra-Life Totem pickups, removes collected pickups, culls entries below the viewport, and emits `pickupsSnapshot`.
 - [CameraState](../src/entities/CameraState.ts) owns the peak-following upward camera in Climb mode, and frames each active arena / unlocks ladder climbing smoothly in Boss Rush.
-- [CollisionResolver](../src/game/CollisionResolver.ts) evaluates pickups, hazards, enemies, landings, rescues (via [RescuePosition](../src/game/RescuePosition.ts)), and fall-off centrally (priority: collect pickups > rescue/death > stomp > bouncy/normal).
+- [CollisionResolver](../src/game/CollisionResolver.ts) evaluates pickups, hazards, enemies, landings, rescues (via [RescuePosition](../src/game/RescuePosition.ts)), and fall-off centrally (priority: collect pickups > rescue/death > stomp > underneath > bouncy/normal).
 - [ScoreTracker](../src/entities/ScoreTracker.ts) counts monotonic `+1` per vertical block (`64 px`) in Climb mode, or `+1` per cleared wave (`bossDefeated`) in Boss Rush.
 - [Player](../src/entities/Player.ts) owns kinematics, coyote time, jump buffer, variable jump height, fast-fall, and solid tower wall clamping.
 

@@ -104,6 +104,8 @@ export type Events = {
     enemyTop: number;
     enemyKind?: EnemyKind;
     fastFalling?: boolean;
+    /** True when a regular patrol enemy was hit from underneath while ascending. */
+    fromBelow?: boolean;
     bounceVx?: number;
     bounceVy?: number;
   };

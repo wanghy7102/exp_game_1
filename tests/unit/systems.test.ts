@@ -46,7 +46,9 @@ function createCollisionHarness() {
   loop.on("extraLifeCollected", ({ pickupId, lives }) =>
     outcomes.push(`pickup:${pickupId}:${lives}`),
   );
-  loop.on("enemyStomped", ({ enemyId }) => outcomes.push(`stomp:${enemyId}`));
+  loop.on("enemyStomped", ({ enemyId, fromBelow }) =>
+    outcomes.push(fromBelow ? `under:${enemyId}` : `stomp:${enemyId}`),
+  );
   loop.on("playerBounced", ({ platformId }) =>
     outcomes.push(`bounce:${platformId}`),
   );
@@ -1623,5 +1625,313 @@ describe("M2 systems", () => {
         (e) => e.kind === "bossMid" && e.hp === bossMidConfig.hp,
       ),
     ).toBe(true);
+  });
+
+  it("lets regular patrol enemies be defeated from underneath without affecting bosses or side hits", () => {
+    const basePlayer: Events["playerMoved"] = {
+      type: "playerMoved",
+      x: 100,
+      y: 300 + enemyBounds.height - 6,
+      prevY: 300 + enemyBounds.height + 4,
+      vx: 0,
+      vy: -320,
+      width: playerBounds.width,
+      height: playerBounds.height,
+      hasClimbed: true,
+      alive: true,
+      fastFalling: false,
+      invulnerable: false,
+      extraLives: 0,
+    };
+
+    // Regular patrol enemy hit from underneath is defeated with fromBelow.
+    const patrolH = createCollisionHarness();
+    patrolH.resolve(basePlayer, [], [baseEnemy]);
+    expect(patrolH.outcomes).toEqual(["under:1"]);
+
+    // Multiple patrol enemies hit from underneath on the same tick are all defeated.
+    const multiH = createCollisionHarness();
+    multiH.resolve(
+      basePlayer,
+      [],
+      [baseEnemy, { ...baseEnemy, id: 2, x: 112 }],
+    );
+    expect(multiH.outcomes).toEqual(["under:1", "under:2"]);
+
+    // Bosses (bossBig and bossMid) are NOT hurtable from underneath.
+    const bigBoss: Enemy = {
+      id: 10,
+      x: 100,
+      y: 268,
+      width: bossBigConfig.width,
+      height: bossBigConfig.height,
+      vx: -bossBigConfig.speedPxPerSec,
+      minX: 6,
+      maxX: 474,
+      kind: "bossBig",
+      hp: bossBigConfig.hp,
+      maxHp: bossBigConfig.hp,
+    };
+    const bigH = createCollisionHarness();
+    bigH.resolve(basePlayer, [], [bigBoss]);
+    expect(bigH.outcomes).toEqual(["died:enemy"]);
+
+    const midBoss: Enemy = {
+      ...bigBoss,
+      id: 11,
+      y: 286,
+      width: bossMidConfig.width,
+      height: bossMidConfig.height,
+      kind: "bossMid",
+      hp: bossMidConfig.hp,
+      maxHp: bossMidConfig.hp,
+    };
+    const midH = createCollisionHarness();
+    midH.resolve(basePlayer, [], [midBoss]);
+    expect(midH.outcomes).toEqual(["died:enemy"]);
+
+    // Ascending side hit from the same platform remains lethal.
+    const sideJumpH = createCollisionHarness();
+    sideJumpH.resolve(
+      {
+        ...basePlayer,
+        x: 100 - playerBounds.width + 6,
+        y: 300,
+        prevY:
+          300 + enemyBounds.height - enemyBounds.underneathHitTolerancePx - 1,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(sideJumpH.outcomes).toEqual(["died:enemy"]);
+
+    // Simultaneous dangerous spike overrides underneath hit.
+    const spikeTieH = createCollisionHarness();
+    spikeTieH.resolve(
+      basePlayer,
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+      ],
+      [baseEnemy],
+    );
+    expect(spikeTieH.outcomes).toEqual(["died:spike"]);
+
+    // Simultaneous lethal boss underside contact overrides patrol underneath hit.
+    const bossTieH = createCollisionHarness();
+    bossTieH.resolve(basePlayer, [], [baseEnemy, bigBoss]);
+    expect(bossTieH.outcomes).toEqual(["died:enemy"]);
+
+    // Stage-3 patrol minion defeated from underneath triggers bossDefeated when last.
+    const minionLoop = new EventLoop<Events>();
+    new EnemyManager().connect(minionLoop);
+    let defeatedTier: number | undefined;
+    minionLoop.on("bossDefeated", ({ tierIndex }) => {
+      defeatedTier = tierIndex;
+    });
+    minionLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...baseEnemy, id: 77, hp: 1, maxHp: 1, bossTier: 100 }],
+    });
+    minionLoop.emit({
+      type: "enemyStomped",
+      enemyId: 77,
+      enemyTop: 300,
+      enemyKind: "patrol",
+      fastFalling: false,
+      fromBelow: true,
+    });
+    expect(defeatedTier).toBe(100);
+
+    // Exact boundary prevY === enemy.bottom - underneathHitTolerancePx counts as underneath.
+    const exactBoundaryH = createCollisionHarness();
+    exactBoundaryH.resolve(
+      {
+        ...basePlayer,
+        y: 300 + enemyBounds.height - 12,
+        prevY: 300 + enemyBounds.height - enemyBounds.underneathHitTolerancePx,
+      },
+      [],
+      [baseEnemy],
+    );
+    expect(exactBoundaryH.outcomes).toEqual(["under:1"]);
+
+    // Exact apex vy === 0 overlapping a patrol bottom remains fatal.
+    const apexH = createCollisionHarness();
+    apexH.resolve({ ...basePlayer, vy: 0 }, [], [baseEnemy]);
+    expect(apexH.outcomes).toEqual(["died:enemy"]);
+
+    // Same-tick pickup + underneath + spike resolves rescue first and overrides fromBelow.
+    const rescueTieH = createCollisionHarness();
+    rescueTieH.resolve(
+      basePlayer,
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+        {
+          id: 6,
+          x: 6,
+          y: startBaselineY,
+          width: 468,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+      [baseEnemy],
+      [{ id: 9, x: 100, y: 310, width: 28, height: 28 }],
+    );
+    expect(rescueTieH.outcomes).toEqual(["pickup:9:1", "rescue:spike:0"]);
+
+    // Invulnerable player still defeats overlapping patrol from underneath while ignoring spikes.
+    const invulnH = createCollisionHarness();
+    invulnH.resolve(
+      { ...basePlayer, invulnerable: true },
+      [
+        {
+          id: 5,
+          x: 90,
+          y: 318,
+          width: 84,
+          height: platformDefaults.height,
+          kind: "dangerous",
+        },
+      ],
+      [baseEnemy],
+    );
+    expect(invulnH.outcomes).toEqual(["under:1"]);
+
+    // Two Stage-3 patrol minions hit from underneath on the same tick emit bossDefeated once.
+    const multiMinionLoop = new EventLoop<Events>();
+    new CollisionResolver().connect(multiMinionLoop);
+    new EnemyManager().connect(multiMinionLoop);
+    let multiBossDefeats = 0;
+    multiMinionLoop.on("bossDefeated", ({ tierIndex }) => {
+      expect(tierIndex).toBe(100);
+      multiBossDefeats++;
+    });
+    multiMinionLoop.emit({ type: "restart", seed: 1 });
+    multiMinionLoop.emit({
+      type: "enemiesReset",
+      enemies: [
+        { ...baseEnemy, id: 78, hp: 1, maxHp: 1, bossTier: 100 },
+        { ...baseEnemy, id: 79, x: 112, hp: 1, maxHp: 1, bossTier: 100 },
+      ],
+    });
+    multiMinionLoop.emit({ type: "spawn" });
+    multiMinionLoop.emit(basePlayer);
+    multiMinionLoop.emit({ type: "collide" });
+    multiMinionLoop.emit({ type: "resolve" });
+    expect(multiBossDefeats).toBe(1);
+  });
+
+  it("jumps up through a patrol enemy on an overhead ledge, defeats it cleanly, and lands above", () => {
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let alive = true;
+    let fromBelowHits = 0;
+    let enemies: readonly Enemy[] = [];
+    let playerY = startBaselineY - playerBounds.height;
+    let landedAbove = false;
+    const ledgeY = startBaselineY - blockHeightPx;
+    loop.on("playerDied", () => {
+      alive = false;
+    });
+    loop.on("enemyStomped", ({ fromBelow }) => {
+      if (fromBelow) fromBelowHits++;
+    });
+    loop.on("enemiesSnapshot", (e) => {
+      enemies = e.enemies;
+    });
+    loop.on("playerMoved", (e) => {
+      playerY = e.y;
+    });
+    loop.on("playerLanded", ({ platformId }) => {
+      if (platformId === 99) landedAbove = true;
+    });
+    let input: Events["inputState"] = {
+      type: "inputState",
+      left: false,
+      right: false,
+      jumpHeld: false,
+      jumpPressed: false,
+      fastFall: false,
+    };
+    loop.on("input", () => loop.emit(input));
+
+    loop.emit({ type: "restart", seed: 1, fixture: "stomp" });
+    loop.emit({
+      type: "platformsReset",
+      platforms: [
+        {
+          id: 1,
+          x: 6,
+          y: startBaselineY,
+          width: 468,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+        {
+          id: 99,
+          x: 180,
+          y: ledgeY,
+          width: platformDefaults.normalWidth,
+          height: platformDefaults.height,
+          kind: "normal",
+        },
+      ],
+    });
+    loop.emit({
+      type: "enemiesReset",
+      enemies: [
+        {
+          id: 55,
+          x: 226,
+          y: ledgeY - enemyBounds.height,
+          width: enemyBounds.width,
+          height: enemyBounds.height,
+          vx: 0,
+          minX: 180,
+          maxX: 180 + platformDefaults.normalWidth,
+          kind: "patrol",
+        },
+      ],
+    });
+
+    input = { ...input, jumpHeld: true, jumpPressed: true };
+    loop.emit({ type: "advance" });
+    input = { ...input, jumpPressed: false };
+    let maxRiseAfterHit: number | undefined;
+    for (let i = 0; i < 60; i++) {
+      const prevHits = fromBelowHits;
+      const prevY = playerY;
+      loop.emit({ type: "advance" });
+      if (prevHits === 0 && fromBelowHits === 1) {
+        // Must continue rising naturally without teleporting above enemyTop.
+        expect(playerY).toBeLessThan(prevY);
+        expect(playerY).toBeGreaterThan(
+          ledgeY - enemyBounds.height - playerBounds.height,
+        );
+        maxRiseAfterHit = playerY;
+      } else if (maxRiseAfterHit !== undefined && i < 20) {
+        maxRiseAfterHit = Math.min(maxRiseAfterHit, playerY);
+      }
+    }
+    expect(alive).toBe(true);
+    expect(fromBelowHits).toBe(1);
+    expect(enemies).toHaveLength(0);
+    expect(maxRiseAfterHit).toBeLessThan(ledgeY - playerBounds.height);
+    expect(landedAbove).toBe(true);
   });
 });

@@ -86,12 +86,13 @@ export const platformDefaults = {
   hazardClearancePx: 56,
 } as const;
 
-/** Shared patrol enemy dimensions, speed, and top-stomp tolerance. */
+/** Shared patrol enemy dimensions, speed, top-stomp, and underneath-hit tolerances. */
 export const enemyBounds = {
   width: 28,
   height: 24,
   speedPxPerSec: 75,
   stompTolerancePx: 10,
+  underneathHitTolerancePx: 10,
 } as const;
 
 /** Shared camera peak-follow, spawning, and culling bounds (no auto-scroll). */
