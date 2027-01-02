@@ -71,6 +71,13 @@ function spawnSplitWave(
   }));
 }
 
+/** Resolve a valid Stage-2 `bossMid` HP override, falling back to base config HP. */
+function resolveMidSplitHp(splitHp?: number): number {
+  return splitHp !== undefined && Number.isFinite(splitHp)
+    ? Math.max(1, Math.floor(splitHp))
+    : bossMidConfig.hp;
+}
+
 /** Build the split children spawned when a bossBig (3) or bossMid (2) is defeated. */
 function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
   if (parent.kind === "bossBig") {
@@ -80,7 +87,7 @@ function buildSplitChildren(parent: Enemy, allocId: () => number): Enemy[] {
         kind: "bossMid",
         width: bossMidConfig.width,
         height: bossMidConfig.height,
-        hp: bossMidConfig.hp,
+        hp: resolveMidSplitHp(parent.splitHp),
         offsets: [-bossBigConfig.splitSpreadPx, 0, bossBigConfig.splitSpreadPx],
         speeds: [
           -bossMidConfig.speedPxPerSec,

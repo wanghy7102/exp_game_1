@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blockHeightPx,
   bossBigConfig,
+  bossMidConfig,
   bossBounceConfig,
   enemyBounds,
   extraLifeBounds,
@@ -24,8 +25,11 @@ import type {
 import { pickBossBounceVelocity } from "../../src/game/BossBounce";
 import {
   bossRushArenaStepBlocks,
+  bossRushBigHp,
   bossRushLadderBlocks,
+  bossRushMidHp,
 } from "../../src/game/BossRushArena";
+import { createBigBoss } from "../../src/game/GeneratorEntities";
 import { connectClimberWorld } from "../../src/game/ClimberWorld";
 import { CollisionResolver } from "../../src/game/CollisionResolver";
 import { findRescuePosition } from "../../src/game/RescuePosition";
@@ -1256,7 +1260,10 @@ describe("M2 systems", () => {
     const clearCurrentWave = () => {
       const boss = enemies[0];
       if (!boss) throw new Error("Expected wave bossBig");
-      for (let i = 0; i < 5; i++) {
+      const bigStomps = Math.ceil(
+        (boss.hp ?? bossBigConfig.hp) / bossBigConfig.fastFallStompDamage,
+      );
+      for (let i = 0; i < bigStomps; i++) {
         loop.emit({
           type: "enemyStomped",
           enemyId: boss.id,
@@ -1266,12 +1273,17 @@ describe("M2 systems", () => {
       }
       loop.emit({ type: "spawn" });
       for (const mid of [...enemies]) {
-        loop.emit({
-          type: "enemyStomped",
-          enemyId: mid.id,
-          enemyTop: mid.y,
-          fastFalling: true,
-        });
+        const midStomps = Math.ceil(
+          (mid.hp ?? bossMidConfig.hp) / bossMidConfig.fastFallStompDamage,
+        );
+        for (let i = 0; i < midStomps; i++) {
+          loop.emit({
+            type: "enemyStomped",
+            enemyId: mid.id,
+            enemyTop: mid.y,
+            fastFalling: true,
+          });
+        }
       }
       loop.emit({ type: "spawn" });
       for (const minion of [...enemies]) {
@@ -1310,6 +1322,9 @@ describe("M2 systems", () => {
     expect(arena2?.y).toBe(arena2Y);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]?.bossTier).toBe(2);
+    expect(enemies[0]?.hp).toBe(11);
+    expect(enemies[0]?.maxHp).toBe(11);
+    expect(enemies[0]?.splitHp).toBe(3);
     expect(enemies[0]?.x).toBeGreaterThan(viewport.width / 2);
     expect(enemies[0]?.vx).toBe(0);
 
@@ -1357,6 +1372,9 @@ describe("M2 systems", () => {
     expect(arena3?.y).toBe(arena3Y);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]?.bossTier).toBe(3);
+    expect(enemies[0]?.hp).toBe(13);
+    expect(enemies[0]?.maxHp).toBe(13);
+    expect(enemies[0]?.splitHp).toBe(4);
     expect(enemies[0]?.vx).toBe(0);
 
     if (!arena3) throw new Error("Expected Arena 3 platform");
@@ -1388,5 +1406,222 @@ describe("M2 systems", () => {
     loop.emit({ type: "spawn" });
     expect(platforms).toHaveLength(1);
     expect(enemies).toHaveLength(1);
+  });
+
+  it("scales Boss Rush boss HP each wave while leaving Climb bosses at base HP", () => {
+    expect([-2, 0, 1, 1.9, 2, 3, 4, 5, 6].map(bossRushBigHp)).toEqual([
+      9, 9, 9, 9, 11, 13, 15, 17, 19,
+    ]);
+    expect([-2, 0, 1, 1.9, 2, 3, 4, 5, 6].map(bossRushMidHp)).toEqual([
+      3, 3, 3, 3, 3, 4, 4, 5, 5,
+    ]);
+    expect(bossRushBigHp(Number.NaN)).toBe(9);
+    expect(bossRushMidHp(Number.NaN)).toBe(3);
+    expect(bossRushBigHp(Number.POSITIVE_INFINITY)).toBe(9);
+    expect(bossRushMidHp(Number.POSITIVE_INFINITY)).toBe(3);
+
+    const loop = new EventLoop<Events>();
+    connectClimberWorld(loop);
+    let platforms: readonly Platform[] = [];
+    let enemies: readonly Enemy[] = [];
+    loop.on("platformsSnapshot", (e) => {
+      platforms = e.platforms;
+    });
+    loop.on("enemiesSnapshot", (e) => {
+      enemies = e.enemies;
+    });
+
+    loop.emit({ type: "restart", seed: 11, mode: "bossRush" });
+    loop.emit({ type: "spawn" });
+
+    // Wave 1: 9 HP bossBig -> three 3 HP bossMid -> six 1 HP patrol minions.
+    const boss1 = enemies[0];
+    if (!boss1) throw new Error("Expected Wave 1 bossBig");
+    expect(boss1.hp).toBe(9);
+    expect(boss1.maxHp).toBe(9);
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss1.id,
+        enemyTop: boss1.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(enemies.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(true);
+    for (const mid of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(6);
+    expect(enemies.every((e) => e.kind === "patrol" && e.hp === 1)).toBe(true);
+    for (const minion of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: minion.id,
+        enemyTop: minion.y,
+      });
+    }
+    loop.emit({ type: "spawn" });
+
+    // Wave 2: 11 HP bossBig survives 5 fast-falls (1 HP left), splits on 6th into 3 HP bossMid.
+    const boss2 = enemies[0];
+    const arena2 = platforms[platforms.length - 1];
+    if (!boss2 || !arena2) throw new Error("Expected Wave 2 boss and arena");
+    expect(boss2.hp).toBe(11);
+    expect(boss2.maxHp).toBe(11);
+    loop.emit({
+      type: "playerLanded",
+      platformId: arena2.id,
+      platformTop: arena2.y,
+      impactVy: 200,
+    });
+    for (let i = 0; i < 5; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss2.id,
+        enemyTop: boss2.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.kind).toBe("bossBig");
+    expect(enemies[0]?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: boss2.id,
+      enemyTop: boss2.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(enemies.every((e) => e.kind === "bossMid" && e.hp === 3)).toBe(true);
+    for (const mid of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: mid.id,
+        enemyTop: mid.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    for (const minion of [...enemies]) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: minion.id,
+        enemyTop: minion.y,
+      });
+    }
+    loop.emit({ type: "spawn" });
+
+    // Wave 3: 13 HP bossBig survives 6 fast-falls (1 HP left), splits on 7th into 4 HP bossMid.
+    const boss3 = enemies[0];
+    if (!boss3) throw new Error("Expected Wave 3 bossBig");
+    expect(boss3.hp).toBe(13);
+    expect(boss3.maxHp).toBe(13);
+    for (let i = 0; i < 6; i++) {
+      loop.emit({
+        type: "enemyStomped",
+        enemyId: boss3.id,
+        enemyTop: boss3.y,
+        fastFalling: true,
+      });
+    }
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(1);
+    expect(enemies[0]?.kind).toBe("bossBig");
+    expect(enemies[0]?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: boss3.id,
+      enemyTop: boss3.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies).toHaveLength(3);
+    expect(
+      enemies.every((e) => e.kind === "bossMid" && e.hp === 4 && e.maxHp === 4),
+    ).toBe(true);
+    const firstMid = enemies[0];
+    if (!firstMid) throw new Error("Expected Wave 3 bossMid");
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: firstMid.id,
+      enemyTop: firstMid.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    expect(enemies.find((e) => e.id === firstMid.id)?.hp).toBe(1);
+    loop.emit({
+      type: "enemyStomped",
+      enemyId: firstMid.id,
+      enemyTop: firstMid.y,
+      fastFalling: true,
+    });
+    loop.emit({ type: "spawn" });
+    const patrols = enemies.filter((e) => e.kind === "patrol");
+    expect(patrols).toHaveLength(2);
+    expect(patrols.every((e) => e.hp === 1 && e.maxHp === 1)).toBe(true);
+
+    // Climb mode bosses (createBigBoss without splitHp) stay fixed at 9 HP -> 3 HP -> 1 HP.
+    const climbLoop = new EventLoop<Events>();
+    new EnemyManager().connect(climbLoop);
+    let climbEnemies: readonly Enemy[] = [];
+    climbLoop.on("enemiesSnapshot", (e) => {
+      climbEnemies = e.enemies;
+    });
+    const climbBoss = createBigBoss(1, startBaselineY, 100);
+    expect(climbBoss.hp).toBe(bossBigConfig.hp);
+    expect(climbBoss.maxHp).toBe(bossBigConfig.hp);
+    expect(climbBoss.splitHp).toBeUndefined();
+    climbLoop.emit({ type: "enemiesReset", enemies: [climbBoss] });
+    for (let i = 0; i < 5; i++) {
+      climbLoop.emit({
+        type: "enemyStomped",
+        enemyId: climbBoss.id,
+        enemyTop: climbBoss.y,
+        fastFalling: true,
+      });
+    }
+    climbLoop.emit({ type: "spawn" });
+    expect(climbEnemies).toHaveLength(3);
+    expect(
+      climbEnemies.every(
+        (e) =>
+          e.kind === "bossMid" &&
+          e.hp === bossMidConfig.hp &&
+          e.maxHp === bossMidConfig.hp,
+      ),
+    ).toBe(true);
+
+    // Invalid splitHp values (<= 0 or NaN) clamp/fallback safely.
+    climbLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...climbBoss, id: 2, hp: 1, maxHp: 1, splitHp: 0 }],
+    });
+    climbLoop.emit({ type: "enemyStomped", enemyId: 2, enemyTop: climbBoss.y });
+    climbLoop.emit({ type: "spawn" });
+    expect(climbEnemies.every((e) => e.kind === "bossMid" && e.hp === 1)).toBe(
+      true,
+    );
+
+    climbLoop.emit({
+      type: "enemiesReset",
+      enemies: [{ ...climbBoss, id: 3, hp: 1, maxHp: 1, splitHp: Number.NaN }],
+    });
+    climbLoop.emit({ type: "enemyStomped", enemyId: 3, enemyTop: climbBoss.y });
+    climbLoop.emit({ type: "spawn" });
+    expect(
+      climbEnemies.every(
+        (e) => e.kind === "bossMid" && e.hp === bossMidConfig.hp,
+      ),
+    ).toBe(true);
   });
 });
