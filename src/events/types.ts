@@ -39,6 +39,8 @@ export interface Enemy {
   readonly kind: EnemyKind;
   readonly hp?: number;
   readonly maxHp?: number;
+  /** Optional Stage-2 `bossMid` HP override used when a `bossBig` splits. */
+  readonly splitHp?: number;
   readonly bossTier?: number;
 }
 
@@ -102,6 +104,8 @@ export type Events = {
     enemyTop: number;
     enemyKind?: EnemyKind;
     fastFalling?: boolean;
+    /** True when a regular patrol enemy was hit from underneath while ascending. */
+    fromBelow?: boolean;
     bounceVx?: number;
     bounceVy?: number;
   };
